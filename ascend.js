@@ -147,7 +147,7 @@ export async function main(ns) {
 
     // STEP 8: Buy whatever home CPU upgrades we can afford
     log(ns, 'Try Upgrade Home Cores...', true, 'info');
-    pid = await runCommand(ns, `while(ns.singularity.upgradeHomeCores()) { await ns.sleep(10); }`, '/Temp/upgrade-home-ram.js');
+    pid = await runCommand(ns, `while(ns.singularity.upgradeHomeCores()) { await ns.sleep(10); }`, '/Temp/upgrade-home-cores.js');
     await waitForProcessToComplete(ns, pid, true); // Wait for the script to shut down, indicating it has bought all it can.
 
     // STEP 9: Join every faction we've been invited to (gives a little INT XP)
