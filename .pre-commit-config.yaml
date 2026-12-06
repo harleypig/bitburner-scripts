@@ -57,6 +57,6 @@ repos:
         entry: >-
           bash -c 'cd tests &&
           { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; }
-          && npm test --silent'
+          && node --test'
         files: \.(js|mjs)$|^tests/
         pass_filenames: false
