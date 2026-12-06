@@ -75,15 +75,35 @@ it there and in this file together when the targeted game version changes.
 ## Pre-commit
 
 `.pre-commit-config.yaml` runs on every commit and only checks: file
-hygiene, a guard against committing to `main`, and the tests above whenever
-a script or test file changes. Run `pre-commit install` once per clone.
+hygiene, a guard against committing to `main`, the linters below, and the
+tests above whenever a script or test file changes. Run `pre-commit install`
+once per clone. The linter hooks run from container images, so they need
+Docker.
 
 `.pre-commit-config-fix.yaml` holds the hooks that modify files (whitespace
-and end-of-file fixes). It is never installed; run it by hand:
+fixes, Biome formatting and safe lint fixes, markdownlint fixes). It is
+never installed; run it by hand:
 
 ```bash
 pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
 ```
+
+### Linters
+
+**Biome** lints and formats JavaScript and JSON, configured in `biome.json`
+in two tiers:
+
+- **Upstream scripts (`*.js`)** are never formatted, so pulls from upstream
+  stay clean. They are linted with the recommended rules, minus the style
+  rules upstream's code does not follow. Rules that point at likely bugs
+  (undeclared variables, unreachable code, use before declaration and
+  similar) are warnings: shown on every commit that touches the file, never
+  blocking. Any other recommended rule is an error.
+- **Our own files (`*.mjs`, JSON)** get the full recommended rules and the
+  formatter: 4-space indent, single quotes, 120 columns.
+
+**markdownlint** checks Markdown, configured in `.markdownlint.json`.
+`README.md` is upstream's and is excluded.
 
 Two things are tested, both against the game's own source:
 

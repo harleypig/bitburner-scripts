@@ -14,6 +14,31 @@ repos:
       - id: no-commit-to-branch
         args: [--branch, main]
 
+  # Lint and format check for JavaScript and JSON; rules are in biome.json.
+  # Run from Biome's own image, pinned by tag and digest, so no Node
+  # environment has to be built for it. verbose, so the non-blocking
+  # warnings on upstream scripts are shown on every commit that touches one
+  # instead of only when the hook fails.
+  - repo: local
+    hooks:
+      - id: biome
+        name: biome (lint, format check)
+        language: docker_image
+        entry: >-
+          --network=none
+          ghcr.io/biomejs/biome:2.6.10@sha256:c80979f52821ead44985db66b9d5ccdabf6336e6cff29193aad1d72f63fb1872
+          ci --colors=off --files-ignore-unknown=true --no-errors-on-unmatched
+        files: \.(js|mjs|json)$
+        require_serial: true
+        verbose: true
+
+  # README.md is upstream's file and is left as upstream wrote it.
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: bf6d1792b8bc7f6cc93f10cc27735a4cb0c38e47 # frozen: v0.50.1
+    hooks:
+      - id: markdownlint-docker
+        exclude: ^README\.md$
+
   - repo: local
     hooks:
       # Needs node and npm on the host. Installs the test dependency on first

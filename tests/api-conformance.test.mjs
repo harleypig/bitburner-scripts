@@ -15,14 +15,13 @@ const allowed = new Map([
     ['helpers.js: ns.namespace', 'a placeholder name in a doc comment'],
 ]);
 
-const definitions = readFileSync(
-    join(gameSourceDir(), 'src', 'ScriptEditor', 'NetscriptDefinitions.d.ts'), 'utf8');
+const definitions = readFileSync(join(gameSourceDir(), 'src', 'ScriptEditor', 'NetscriptDefinitions.d.ts'), 'utf8');
 
 const types = parseDefinitions(definitions);
 
 /** Every script in the repo, found by walking it so a new file is covered. */
 function scriptFiles(dir = repoDir) {
-    return readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
+    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
         const path = join(dir, entry.name);
 
         if (entry.isDirectory())
@@ -41,13 +40,16 @@ test('the definitions were parsed into something worth checking against', () => 
 });
 
 test('the checker flags what it should, and only that', () => {
-    const kinds = text => checkText(text, types).problems.map(p => `${p.kind} ${p.reference}`);
+    const kinds = (text) => checkText(text, types).problems.map((p) => `${p.kind} ${p.reference}`);
 
     assert.deepEqual(kinds('ns.ui.time(1)'), ['unknown ns.ui.time']);
     assert.deepEqual(kinds('ns.notARealFunction()'), ['unknown ns.notARealFunction']);
     assert.deepEqual(kinds('// if (ns.singularity.exportGameBonus())'), ['deprecated ns.singularity.exportGameBonus']);
     assert.deepEqual(kinds("run('ns.go.analysis.notReal()')"), ['unknown ns.go.analysis.notReal']);
-    assert.deepEqual(kinds('ns.format.time(1); ns.go.analysis.getValidMoves(); ns.args.length; ns.getPlayer().money'), []);
+    assert.deepEqual(
+        kinds('ns.format.time(1); ns.go.analysis.getValidMoves(); ns.args.length; ns.getPlayer().money'),
+        [],
+    );
 });
 
 test(`scripts only reference the Bitburner ${GAME_TAG} API`, () => {
@@ -65,10 +67,8 @@ test(`scripts only reference the Bitburner ${GAME_TAG} API`, () => {
         for (const problem of result.problems) {
             const key = `${name}: ${problem.reference}`;
 
-            if (allowed.has(key))
-                unusedAllowances.delete(key);
-            else
-                found.push(`${name}:${problem.line} ${problem.reference} is ${problem.kind}`);
+            if (allowed.has(key)) unusedAllowances.delete(key);
+            else found.push(`${name}:${problem.line} ${problem.reference} is ${problem.kind}`);
         }
     }
 
