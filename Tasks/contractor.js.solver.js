@@ -69,10 +69,11 @@ export async function main(ns) {
                 notice = `WARNING: No solver available for contract type "${contractInfo.type}"`;
             }
             if (notice) {
-                if (!notified.includes(contractInfo.contract) && !quietSolve) {
+                const notifiedKey = `${contractInfo.hostname}:${contractInfo.contract}`; // Same-named contracts can sit on different servers
+                if (!notified.includes(notifiedKey) && !quietSolve) {
                     ns.tprint(notice + `\nContract Info: ${JSON.stringify(contractInfo)}`)
                     ns.toast(notice, 'warning');
-                    notified.push(contractInfo.contract)
+                    notified.push(notifiedKey)
                 }
                 // Always print errors to scripts own tail window
                 ns.print(notice + `\nContract Info: ${JSON.stringify(contractInfo)}`);

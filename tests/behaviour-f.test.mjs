@@ -1,27 +1,23 @@
 // Drives Tasks/contractor.js and crime.js under Node with a fake `ns`, for
 // the issue #14 script fixes that need no running game.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { fileURLToPath } from 'node:url';
 
-const repoDir = fileURLToPath(new URL('..', import.meta.url));
+import { repoDir } from './lib/game-source.mjs';
+import { tempScriptRunner } from './lib/temp-script-runner.mjs';
 
-const script = (name) => import(`${repoDir}${name}`);
-
-const helpers = await script('helpers.js');
-
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
+const script = (name) => import(join(repoDir, name));
 
 /**
  * A fake `ns` carrying the game functions in `game`. Its `run` executes the temp
- * scripts helpers.js writes for getNsDataThroughFile, with every helpers.js
- * export in scope; any other script it is asked to run is recorded in `runs`.
+ * scripts helpers.js writes for getNsDataThroughFile; any other script it is
+ * asked to run is recorded in `runs`.
  */
 function fakeNs(game, args = []) {
-    const files = {};
-    const runs = [];
-    const path = (f) => f.replace(/^\//, '');
-    let pid = 0;
+    const files = { 'helpers.js': readFileSync(join(repoDir, 'helpers.js'), 'utf8') };
+    const { runs, read, write, run } = tempScriptRunner(() => ns, files);
     const ns = {
         ...game,
         args,
@@ -32,10 +28,8 @@ function fakeNs(game, args = []) {
         toast: () => {},
         disableLog: () => {},
         sleep: async () => {},
-        read: (f) => files[path(f)] ?? '',
-        write: (f, data) => {
-            files[path(f)] = data;
-        },
+        read,
+        write,
         ui: {
             getGameInfo: () => ({ version: '3.0.2' }),
             openTail: () => {},
@@ -44,17 +38,7 @@ function fakeNs(game, args = []) {
             moveTail: () => {},
         },
         ps: () => [],
-        run: (f, _options, ...runArgs) => {
-            const source = files[path(f)];
-            if (source === undefined) {
-                runs.push([f, ...runArgs]);
-                return ++pid;
-            }
-            const body = source.replace(/^export async function main\(ns\) \{/, '').replace(/\}$/, '');
-            const names = Object.keys(helpers);
-            new AsyncFunction('ns', ...names, body)({ ...ns, args: runArgs }, ...names.map((n) => helpers[n]));
-            return ++pid;
-        },
+        run,
     };
     return { ns, runs };
 }
@@ -121,6 +105,7 @@ test('crime.js with a crime does not say it is committing one on a cycle where i
     assert.deepEqual(commits, ['Mug']);
     assert.equal(karma.length, 2);
     assert.match(karma[0], /Committing crime "Mug"/);
-    assert.doesNotMatch(karma[1], /Committing crime/);
+    // The second cycle may say the crime is still running, never that it was just committed.
+    assert.doesNotMatch(karma[1], /(?<!still )committing crime/i);
     assert.match(karma[1], /"Mug"/);
 });

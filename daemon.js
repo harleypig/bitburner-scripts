@@ -1402,8 +1402,8 @@ export async function main(ns) {
     async function performScheduling(ns, currentTarget, snapshot) {
         const start = Date.now();
         const scheduledTasks = [];
-        const maxCycles = Math.min(snapshot.optimalPacedCycles, snapshot.maxCompleteCycles);
         if (!snapshot) return;
+        const maxCycles = Math.min(snapshot.optimalPacedCycles, snapshot.maxCompleteCycles);
         if (maxCycles === 0)
             return log(ns, `WARNING: Attempt to schedule ${getTargetSummary(currentTarget)} returned 0 max cycles? ${JSON.stringify(snapshot)}`, false, 'warning');
         if (currentTarget.getHackThreadsNeeded() === 0)
@@ -1478,11 +1478,8 @@ export async function main(ns) {
         const t2_fireFirstWeakenAt = new Date(t2_firstWeakenResolvesAt.getTime() - weakenTime);
         const t1_hackResolvesAt = new Date(t2_firstWeakenResolvesAt.getTime() - delayInterval); // step 1 (steal a bunch of money) should resolve "delay" before its respective weaken.
         const t1_fireHackAt = new Date(hackOnly ? fromDate.getTime() : t1_hackResolvesAt.getTime() - hackTime);
-        // Track when the last task would be start (we need to ensure this doesn't happen after a prior batch has begun completing tasks)
-        const lastThingThatFires = new Date(Math.max(t4_fireSecondWeakenAt.getTime(), t3_fireGrowAt.getTime(), t2_fireFirstWeakenAt.getTime(), t1_fireHackAt.getTime()));
         let schedule = {
             batchStart: fromDate,
-            lastFire: lastThingThatFires,
             hackStart: t1_fireHackAt,
             hackEnd: t1_hackResolvesAt,
             firstWeakenStart: t2_fireFirstWeakenAt,
@@ -1540,8 +1537,6 @@ export async function main(ns) {
         const scheduleObject = {
             batchNumber: batchNumber,
             batchStart: batchTiming.batchStart,
-            lastFire: batchTiming.lastFire,
-            hackEnd: batchTiming.hackEnd,
             batchFinish: hackOnly ? batchTiming.hackEnd : batchTiming.secondWeakenEnd,
             scheduleItems: schedItems
         };
@@ -1647,7 +1642,7 @@ export async function main(ns) {
                 if (verbose)
                     log(ns, `Copying ${tool.name} and ${missing_scripts.length - 1} dependencies from ${daemonHost} to ${targetServer.name} so that it can be executed remotely.`);
                 await getNsDataThroughFile(ns, `ns.scp(ns.args.slice(2), ns.args[0], ns.args[1])`, '/Temp/copy-scripts.txt', [targetServer.name, daemonHost, ...missing_scripts])
-                missing_scripts.forEach(s => targetServer._files.add(s.replace(/^\//, ''))); // Make note that these files now exist on the target server
+                missing_scripts.forEach(s => targetServer._files?.add(s.replace(/^\//, ''))); // Make note that these files now exist on the target server
                 //await ns.sleep(5); // Workaround for Bitburner bug https://github.com/danielyxie/bitburner/issues/1714 - newly created/copied files sometimes need a bit more time, even if awaited
             }
             // By default, tools executed in this way will be marked as "temporary" (not to be included in the save file or recent scripts history)
