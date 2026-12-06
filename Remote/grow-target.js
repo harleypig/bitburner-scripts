@@ -6,11 +6,11 @@ export async function main(ns) {
         /*args[0]*/ target = "",
         /*args[1]*/ start_time = 0,
         /*args[2]*/ duration = 0,
-        /*args[3]*/ description = "",
+        /*args[3]*/ _description = "",
         /*args[4]*/ manipulateStock = false,
         /*args[5]*/ silentMisfires = false,
         /*args[6]*/ loopingMode = false
-    ] = ns.args;
+    ] = /** @type {[string, number, number, string, number, number, number]} */ (ns.args); // Cast: the arg types daemon.js launches this with
 
     // We may need to sleep before we start the operation to align ourselves properly with other batch cycle (HGW) operations
     let sleepDuration = start_time - Date.now();
@@ -21,7 +21,7 @@ export async function main(ns) {
     }
     // We use the "additionalMsec" option to bundle the initial sleep time we require with the built-in operation timer
     const hgwOptions = {
-        stock: manipulateStock,
+        stock: !!manipulateStock,
         additionalMsec: sleepDuration
     }
 

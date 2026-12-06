@@ -10,7 +10,7 @@ export function autocomplete(data, args) {
 /** Intended to help me explore the NS namespace by dumping properties and function results.
  * @param {NS} ns */
 export async function main(ns) {
-    const obj = ns.args.length > 0 ? ns[ns.args[0]] : ns;
+    const obj = ns.args.length > 0 ? ns[String(ns.args[0])] : ns;
     const strObj = ns.args.length > 0 ? `ns.${ns.args[0]}` : 'ns';
     // Print all keys
     ns.tprint(Object.keys(obj));

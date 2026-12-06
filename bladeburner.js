@@ -26,6 +26,7 @@ let player = (/**@returns{Player}*/() => undefined)();
 let resetInfo = (/**@returns{ResetInfo}*/() => undefined)(); // Information about the current bitnode
 let options;
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['success-threshold', 0.99], // Attempt the best action whose minimum chance of success exceeds this threshold
     ['chaos-recovery-threshold', 50], // Prefer to do "Stealth Retirement" operations to reduce chaos when it reaches this number

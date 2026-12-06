@@ -1,5 +1,6 @@
 import { log, getConfiguration, instanceCount, disableLogs, getActiveSourceFiles, getNsDataThroughFile, runCommand, formatMoney, formatDuration } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['min-shock-recovery', 97], // Minimum shock recovery before attempting to train or do crime (Set to 100 to disable, 0 to recover fully)
     ['shock-recovery', 0.05], // Set to a number between 0 and 1 to devote that ratio of time to periodic shock recovery (until shock is at 0)
@@ -177,7 +178,7 @@ async function mainLoop(ns) {
     // If not disabled, set the "follow player" sleeve to be the first sleeve with 0 shock
     followPlayerSleeve = options['disable-follow-player'] ? -1 : undefined;
     for (let i = 0; i < numSleeves; i++) // Hack below: Prioritize sleeves doing bladeburner contracts, don't have them follow player
-        if (sleeveInfo[i].shock == 0 && (i < i || i > 3 || !playerInBladeburner))
+        if (sleeveInfo[i].shock == 0 && (i > 3 || !playerInBladeburner))
             followPlayerSleeve ??= i; // Skips assignment if previously assigned
     followPlayerSleeve ??= 0; // If all have shock, use the first sleeve
 
@@ -211,7 +212,7 @@ async function mainLoop(ns) {
 /** Picks the best task for a sleeve, and returns the information to assign and give status updates for that task.
  * @param {NS} ns
  * @param {Player} playerInfo
- * @param {{ type: "COMPANY"|"FACTION"|"CLASS"|"CRIME", cyclesWorked: number, crimeType: string, classType: string, location: string, companyName: string, factionName: string, factionWorkType: string }} playerWorkInfo
+ * @param {Task} playerWorkInfo
  * @param {SleevePerson} sleeve
  * @returns {Promise<[string, string, any[], string]>} a 4-tuple of task name, command, args, and status message */
 async function pickSleeveTask(ns, playerInfo, playerWorkInfo, i, sleeve, canTrain) {
@@ -251,8 +252,8 @@ async function pickSleeveTask(ns, playerInfo, playerWorkInfo, i, sleeve, canTrai
                 log(ns, `Moving Sleeve ${i} from ${sleeve.city} to Sector-12 so that they can study at Powerhouse Gym.`);
                 await getNsDataThroughFile(ns, 'ns.sleeve.travel(ns.args[0], ns.args[1])', null, [i, ns.enums.CityName.Sector12]);
             }
-            var trainStat = untrainedStats.reduce((min, s) => sleeve.skills[s] < sleeve.skills[min] ? s : min, untrainedStats[0]);
-            var gym = ns.enums.LocationName.Sector12PowerhouseGym;
+            const trainStat = untrainedStats.reduce((min, s) => sleeve.skills[s] < sleeve.skills[min] ? s : min, untrainedStats[0]);
+            const gym = ns.enums.LocationName.Sector12PowerhouseGym;
             return [
                 `train ${trainStat} (${gym})`,
                 `ns.sleeve.setToGymWorkout(ns.args[0], ns.args[1], ns.args[2])`,
@@ -267,9 +268,9 @@ async function pickSleeveTask(ns, playerInfo, playerWorkInfo, i, sleeve, canTrai
                 log(ns, `Moving Sleeve ${i} from ${sleeve.city} to Volhaven so that they can study at ZB Institute.`);
                 await getNsDataThroughFile(ns, 'ns.sleeve.travel(ns.args[0], ns.args[1])', null, [i, ns.enums.CityName.Volhaven]);
             }
-            var trainSmart = untrainedSmarts.reduce((min, s) => sleeve.skills[s] < sleeve.skills[min] ? s : min, untrainedSmarts[0]);
-            var univ = ns.enums.LocationName.VolhavenZBInstituteOfTechnology;
-            var course = univClasses[trainSmart];
+            const trainSmart = untrainedSmarts.reduce((min, s) => sleeve.skills[s] < sleeve.skills[min] ? s : min, untrainedSmarts[0]);
+            const univ = ns.enums.LocationName.VolhavenZBInstituteOfTechnology;
+            const course = univClasses[trainSmart];
             return [
                 `study ${trainSmart} (${univ})`,
                 `ns.sleeve.setToUniversityCourse(ns.args[0], ns.args[1], ns.args[2])`,
@@ -336,11 +337,11 @@ async function pickSleeveTask(ns, playerInfo, playerWorkInfo, i, sleeve, canTrai
         }
         // As current city chaos gets progressively bad, assign more and more sleeves to Diplomacy to help get it under control
         if (bladeburnerCityChaos > (10 - i) * 10) // Later sleeves are first to get assigned, sleeve 0 is last at 100 chaos.
-            [action, contractName] = ["Diplomacy"];
+            [action, contractName] = ["Diplomacy", undefined];
         // If the sleeve is on cooldown ,do not perform their designated bladeburner task
         else if (onCooldown()) { // When on cooldown from a failed task, recover shock if applicable, or else add contracts
             if (sleeve.shock > 0) return shockRecoveryTask(sleeve, i, `bladeburner task is on cooldown`);
-            [action, contractName] = ["Infiltrate Synthoids"]; // Fall-back to something long-term useful
+            [action, contractName] = ["Infiltrate Synthoids", undefined]; // Fall-back to something long-term useful
         }
         return [`Bladeburner ${action} ${contractName || ''}`.trimEnd(),
         /*   */ `ns.sleeve.setToBladeburnerAction(ns.args[0], ns.args[1], ns.args[2])`, [i, action, contractName ?? ''],
@@ -355,7 +356,8 @@ async function pickSleeveTask(ns, playerInfo, playerWorkInfo, i, sleeve, canTrai
 }
 
 /** Helper to prepare the shock recovery task
- * @param {SleevePerson} sleeve */
+ * @param {SleevePerson} sleeve
+ * @returns {[string, string, any[], string]} a 4-tuple of task name, command, args, and status message */
 function shockRecoveryTask(sleeve, i, reason) {
     return [`recover from shock`, `ns.sleeve.setToShockRecovery(ns.args[0])`, [i],
     /*   */ `recovering from shock (${sleeve.shock.toFixed(2)}%) beacause ${reason}...`];

@@ -1,5 +1,6 @@
 import { log, getConfiguration, getNsDataThroughFile } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['clear', false], // If set to true, will clear whatever layout is already there and create a new one
     ['force-width', null], // Force the layout less than or equal to the specified width
@@ -226,7 +227,7 @@ const layouts = [ // NOTE: Width appears to be always the same as, or one more t
 ];
 
 // Not used for anything, but captures our rough priorities when designing the above layouts
-const priorities = [
+const _priorities = [
     { id: 25, weight: 13.0 }, /* Faction Rep */
     { id: 0, weight: 12.0 }, /* Hack Mult */
     { id: 1, weight: 11.0 }, /* Hack Mult */
@@ -248,7 +249,7 @@ const priorities = [
 ]
 
 // Not used, but these alternative layouts favour fitting more stat pieces vs. boosting most important stats, use if you please
-const alternativeLayouts = [
+const _alternativeLayouts = [
     {
         "height": 3, "width": 4, "fragments": [
             { "id": 0, "x": 1, "y": 0, "rotation": 0 }, // Hacking Chance

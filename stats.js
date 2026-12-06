@@ -3,6 +3,7 @@ import {
     getStocksValue, formatNumberShort, formatMoney, formatRam, getFilePath
 } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['show-peoplekilled', false],
     ['hide-stocks', false],
@@ -118,18 +119,19 @@ function updateHudElement(header, visible, value, toolTip) {
 /** @param {NS} ns
  * @param {number} bitNode the current bitnode the user is in
  * @param {{[k: number]: number}} dictSourceFiles The source files the user has unlocked so far
- * @param {(string | boolean)[][]} options The run configuration of this script.
+ * @param {ReturnType<typeof getConfiguration>} options The run configuration of this script.
  * @typedef {string} header - The stat name which appears in the first column of the custom HUD row
  * @typedef {boolean} show - Indicates whether the current HUD row should be displayed (true) or hidden (false)
  * @typedef {string} formattedValue - The value to display in the second column of the custom HUD row
  * @typedef {string} toolTip - The tooltip to display if the user hovers over this HUD row with their cursor.
- * @typedef {[header, show, formattedValue, toolTip]} HudRowConfig The configuration for a custom row displayed in the HUD
+ * @typedef {[header, show?, formattedValue?, toolTip?]} HudRowConfig The configuration for a custom row displayed in the HUD
  * @returns {Promise<HudRowConfig[]>} **/
 async function getHudData(ns, bitNode, dictSourceFiles, options) {
     const hudData = (/**@returns {HudRowConfig[]}*/() => [])();
 
     // Show what bitNode we're currently playing in
     {
+        /** @type {HudRowConfig} */
         const val = ["BitNode", true, `${bitNode}.${1 + (dictSourceFiles[bitNode] || 0)}`,
             `Detected as being one more than your current owned SF level (${dictSourceFiles[bitNode] || 0}) in the current bitnode (${bitNode}).`]
         hudData.push(val)
@@ -137,7 +139,9 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show Hashes
     {
+        /** @type {HudRowConfig} */
         const val1 = ["Hashes"];
+        /** @type {HudRowConfig} */
         const val2 = [" "]; // Blank line placeholder for when hashes are being liquidated
         if (9 in dictSourceFiles || 9 == bitNode) { // Section not relevant if you don't have access to hacknet servers
             const hashes = await getNsDataThroughFile(ns, '[ns.hacknet.numHashes(), ns.hacknet.hashCapacity()]', '/Temp/hash-stats.txt')
@@ -164,6 +168,7 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
     }
 
     {
+        /** @type {HudRowConfig} */
         const val = ["Stock"]
         // Show Stocks (only if stockmaster.js isn't already doing the same)
         if (!options['hide-stocks'] && !doc.getElementById("stock-display-1")) {
@@ -183,6 +188,7 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show reserved money
     {
+        /** @type {HudRowConfig} */
         const val = ["Reserve"]
         const reserve = Number(ns.read("reserve.txt") || 0);
         if (reserve > 0) {
@@ -196,7 +202,9 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show gang income and territory
     {
+        /** @type {HudRowConfig} */
         const val1 = ["Gang Inc"]
+        /** @type {HudRowConfig} */
         const val2 = ["Territory"]
         // Gang income is only relevant once gangs are unlocked
         if ((2 in dictSourceFiles || 2 == bitNode) && gangInfo) {
@@ -221,6 +229,7 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show Karma if we're not in a gang yet
     {
+        /** @type {HudRowConfig} */
         const val = ["Karma"]
         const karma = ns.heart.break();
         // Don't spoiler Karma if they haven't started doing crime yet
@@ -236,6 +245,7 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show number of kills if explicitly enabled
     {
+        /** @type {HudRowConfig} */
         const val = ["Kills"]
         if (options['show-peoplekilled']) {
             const playerInfo = await getNsDataThroughFile(ns, 'ns.getPlayer()');
@@ -247,7 +257,9 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show Bladeburner Rank and Skill Points
     {
+        /** @type {HudRowConfig} */
         const val1 = ["BB Rank"]
+        /** @type {HudRowConfig} */
         const val2 = ["BB SP"]
         // Bladeburner API unlocked
         if ((7 in dictSourceFiles || 7 == bitNode)
@@ -266,8 +278,11 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show various server / RAM utilization stats
     {
+        /** @type {HudRowConfig} */
         const val1 = ["Servers"]
+        /** @type {HudRowConfig} */
         const val2 = ["Home RAM"]
+        /** @type {HudRowConfig} */
         const val3 = ["All RAM"]
         if (!options['hide-RAM-utilization']) {
             const servers = await getAllServersInfo(ns);
@@ -310,6 +325,7 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
 
     // Show current share power
     {
+        /** @type {HudRowConfig} */
         const val = ["Share Pwr"]
         const sharePower = await getNsDataThroughFile(ns, 'ns.getSharePower()');
         // Bitburner bug: Trace amounts of share power sometimes left over after we stop sharing
@@ -332,7 +348,7 @@ function formatSixSigFigs(value, minDecimalPlaces = 0, maxDecimalPlaces = 0) {
 }
 
 /** @param {NS} ns
- *  @returns {Promise<GangGenInfo|boolean>} Gang information, if we're in a gang, or False */
+ *  @returns {Promise<GangGenInfo|false>} Gang information, if we're in a gang, or False */
 async function getGangInfo(ns) {
     return await getNsDataThroughFile(ns, 'ns.gang.inGang() ? ns.gang.getGangInformation() : false', '/Temp/gang-stats.txt')
 }

@@ -14,6 +14,7 @@ import {
     getConfiguration, instanceCount, log, getErrorInfo, getActiveSourceFiles, getNsDataThroughFile, formatTime
 } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['cheats', true], // (Now true by default - but still an option for backwards compatibility) This is only possible if you have BN14.2
     ['disable-cheats', false], // Set to true if you want to *not* use cheats for some reason.
@@ -36,7 +37,6 @@ export async function main(ns) {
     let cheatChanceThreshold = 1.0;
     let logtime = false;
     let runOnce = true;
-    let silent = false;
     let currentValidMovesTurn = 0; //The turn count that the currentValidMoves is valid for
     let turn = 0;
     let START = performance.now();
@@ -84,12 +84,13 @@ export async function main(ns) {
     //const opponent = ["Slum Snakes", "Tetrads", "Daedalus", "Illuminati"]
     //const opponent2 = ["????????????"]
     // Original
+    /** @type {GoOpponent[]} */
     const opponent = ["Netburners", "Slum Snakes", "The Black Hand", "Tetrads", "Daedalus", "Illuminati"];
+    /** @type {GoOpponent[]} */
     const opponent2 = ["Netburners", "Slum Snakes", "The Black Hand", "Tetrads", "Daedalus", "Illuminati", "????????????"];
 
     await start();
 
-    /** @param {NS} ns */
     async function start() {
         const runOptions = getConfiguration(ns, argsSchema);
         if (!runOptions || (await instanceCount(ns)) > 1) return; // Prevent multiple instances of this script from being started, even with different args.
@@ -148,7 +149,7 @@ export async function main(ns) {
     async function go_cheat_playTwoMoves(ns, x1, y1, x2, y2) {
         return await getNsDataThroughFile(ns, `await ns.go.cheat.playTwoMoves(...ns.args)`, null, [x1, y1, x2, y2]);
     }
-    /** @param {NS} ns @param {number} x1 @param {number} y1 @param {number} x2 @param {number} y2
+    /** @param {NS} ns @param {number} x @param {number} y
      * @returns {Promise<{type: "move" | "pass" | "gameOver";x: number;y: number;}>} */
     async function go_makeMove(ns, x, y) {
         return await ns.go.makeMove(x, y);
@@ -199,7 +200,7 @@ export async function main(ns) {
 
             let results;
             if (turn < 3)
-                results = await movePiece(ns, getOpeningMove(ns))
+                results = await movePiece(ns, getOpeningMove())
 
             if (turn >= 3) {
                 switch (playStyle) {
@@ -217,7 +218,7 @@ export async function main(ns) {
                         if (results = await movePiece(ns, attackGrowDragon(1))) break
                         if (results = await movePiece(ns, getDefAttack(8, 20, 2))) break
                         if (results = await movePiece(ns, getRandomExpand())) break
-                        if (results = await movePiece(ns, getRandomBolster(2, 1, false, 1))) break
+                        if (results = await movePiece(ns, getRandomBolster(2, 1, false))) break
                         if (results = await movePiece(ns, getRandomLibAttack())) break
                         if (results = await movePiece(ns, getRandomStrat())) break
                         ns.print("Turn Passed")
@@ -236,7 +237,7 @@ export async function main(ns) {
                         if (results = await movePiece(ns, getAggroAttack(4, 7, 3, 1, 6))) break
                         if (results = await movePiece(ns, attackGrowDragon(1))) break
                         if (results = await movePiece(ns, getRandomExpand())) break
-                        if (results = await movePiece(ns, getRandomBolster(2, 1, false, 1))) break
+                        if (results = await movePiece(ns, getRandomBolster(2, 1, false))) break
                         if (results = await movePiece(ns, getRandomLibAttack())) break
                         if (results = await movePiece(ns, getRandomStrat())) break
                         ns.print("Turn Passed")
@@ -255,7 +256,7 @@ export async function main(ns) {
                         if (results = await movePiece(ns, getDefAttack(4, 7, 3, 1, 6))) break
                         if (results = await movePiece(ns, attackGrowDragon(1))) break
                         if (results = await movePiece(ns, getRandomExpand())) break
-                        if (results = await movePiece(ns, getRandomBolster(2, 1, false, 1))) break
+                        if (results = await movePiece(ns, getRandomBolster(2, 1, false))) break
                         if (results = await movePiece(ns, getRandomLibAttack())) break
                         if (results = await movePiece(ns, getRandomStrat())) break
                         ns.print("Turn Passed")
@@ -274,7 +275,7 @@ export async function main(ns) {
                         if (results = await movePiece(ns, getDefAttack(5, 7, 3, 2, 6))) break
                         if (results = await movePiece(ns, attackGrowDragon(1))) break
                         if (results = await movePiece(ns, getRandomExpand())) break
-                        if (results = await movePiece(ns, getRandomBolster(2, 1, false, 1))) break
+                        if (results = await movePiece(ns, getRandomBolster(2, 1, false))) break
                         if (results = await movePiece(ns, getRandomLibAttack())) break
                         if (results = await movePiece(ns, getRandomStrat())) break
                         ns.print("Turn Passed")
@@ -367,7 +368,7 @@ export async function main(ns) {
             ns.clearLog()
         }
     }
-    /** @param {NS} ns
+    /**
      * @param {number} x
      * @param {number} y
      * @param {string[]} pattern
@@ -480,7 +481,7 @@ export async function main(ns) {
         }
         return false
     }
-    /** @param {NS} ns
+    /**
      * @param {string[]} pattern
      * @returns {string[][]} */
     function getAllPatterns(pattern) {
@@ -494,21 +495,21 @@ export async function main(ns) {
     }
 
     //Special thanks to @gmcew for the next 2 functions!
-    /** @param {NS} ns
+    /**
      * @param {string[]} pattern
      * @returns {string[]} */
     function rotate90Degrees(pattern) {
         return pattern.map((val, index) => pattern.map(row => row[index]).reverse().join(""))
     }
-    /** @param {NS} ns
+    /**
      * @param {string[]} pattern
      * @returns {string[]} */
     function verticalMirror(pattern) {
         return pattern.toReversed();
     }
 
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getSnakeEyes(minKilled = 5) {
         if (!cheats) return []
         const moveOptions = []
@@ -578,8 +579,8 @@ export async function main(ns) {
             msg: "SnakeEyes Cheat"
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getRandomLibAttack(minKilled = 1) {
         const moveOptions = []
         const size = board[0].length
@@ -627,8 +628,8 @@ export async function main(ns) {
             msg: "Lib Attack"
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getRandomLibDefend(savedMin = 1) {
         const moveOptions = []
         const size = board[0].length
@@ -666,8 +667,8 @@ export async function main(ns) {
             msg: "Lib Defend"
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getRandomCounterLib() {
         //Advanced strategy
         //If we have a chain that's going to die, and a hanging lib attached to it
@@ -775,8 +776,8 @@ export async function main(ns) {
         }
         return []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getRandomExpand() {
         const moveOptions = []
         const size = board[0].length;
@@ -816,8 +817,8 @@ export async function main(ns) {
             msg: "Expansion"
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getRandomBolster(libRequired, savedNodesMin, onlyContested = true) {
         const moveOptions = [];
         const size = board[0].length;
@@ -884,7 +885,7 @@ export async function main(ns) {
             msg: "Bolster - Libs: " + libRequired + "  Nodes: " + savedNodesMin + "  OnlyContested: " + onlyContested
         } : []
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getChainValue(checkx, checky, player) {
         const size = board[0].length
@@ -907,7 +908,7 @@ export async function main(ns) {
         }
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getEyeValue(checkx, checky, player) {
         const size = board[0].length
@@ -929,7 +930,7 @@ export async function main(ns) {
         }
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getFreeSpace(checkx, checky) {
         const size = board[0].length
@@ -951,7 +952,7 @@ export async function main(ns) {
         }
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getEyeValueFull(checkx, checky, player) {
         const size = board[0].length
@@ -977,7 +978,7 @@ export async function main(ns) {
         }
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getChainAttack(x, y) {
         const size = board[0].length
@@ -989,7 +990,7 @@ export async function main(ns) {
 
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getChainAttackFull(x, y) {
         const size = board[0].length
@@ -1004,7 +1005,7 @@ export async function main(ns) {
         if (x > 0 && y > 0) count += getChainValue(x - 1, y - 1, "O")
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getSurroundSpace(x, y) {
         const size = board[0].length
@@ -1015,7 +1016,7 @@ export async function main(ns) {
         if (y < size - 1 && board[x][y + 1] === ".") surround++
         return surround
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getSurroundSpaceFull(startx, starty, player = "X", depth = 1) {
         const size = board[0].length
@@ -1025,7 +1026,7 @@ export async function main(ns) {
                 if (x >= 0 && x <= size - 1 && y >= 0 && y <= size - 1 && [".", player].includes(board[x][y])) surround++
         return surround
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getHeatMap(startx, starty, player = "X", depth = 2) {
         const size = board[0].length
@@ -1035,7 +1036,7 @@ export async function main(ns) {
                 if (x >= 0 && x <= size - 1 && y >= 0 && y <= size - 1 && [".", player].includes(board[x][y])) count += board[x][y] === player ? 1.5 : board[x][y] === "." ? 1 : 0
         return count
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getSurroundLibs(x, y, player) {
         const size = board[0].length
@@ -1046,7 +1047,7 @@ export async function main(ns) {
         if (y < size - 1 && (board[x][y + 1] === "." || board[x][y + 1] === player)) surround += board[x][y + 1] === "." ? 1 : validLibMoves[x][y + 1] - 1
         return surround
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getSurroundLibSpread(x, y, player) {
         const size = board[0].length
@@ -1065,7 +1066,7 @@ export async function main(ns) {
         }
         return surround
     }
-    /** @param {NS} ns
+    /**
      * @returns {number} */
     function getSurroundEnemiesFull(x, y) {
         const size = board[0].length
@@ -1082,8 +1083,8 @@ export async function main(ns) {
 
         return surround
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getRandomStrat() {
         const moveOptions = []
         const moveOptions2 = []
@@ -1123,8 +1124,8 @@ export async function main(ns) {
             msg: "Random Unsafe"
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getAggroAttack(libsMin, libsMax, minSurround = 3, minChain = 1, minFreeSpace = 0) {
         const moveOptions = [];
         const size = board[0].length;
@@ -1171,8 +1172,8 @@ export async function main(ns) {
             msg: "Aggro Attack: " + libsMin + "/" + libsMax + "  Surround: " + minSurround
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getDefAttack(libsMin, libsMax, minSurround = 3, minChain = 1, minFreeSpace = 0) {
         const moveOptions = [];
         const size = board[0].length;
@@ -1221,8 +1222,8 @@ export async function main(ns) {
             msg: "Defensive Attack: " + libsMin + "/" + libsMax + "  Surround: " + minSurround
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function attackGrowDragon(requiredEyes, killLib = false) {
         const moveOptions = [];
         let highestValue = 0
@@ -1257,8 +1258,8 @@ export async function main(ns) {
             msg: "Attack/Grow Dragon: " + requiredEyes
         } : []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function getDefPattern() {
         let def = []
         def.push(...def5)
@@ -1267,7 +1268,7 @@ export async function main(ns) {
         for (const [x, y] of moves) {
             for (const pattern of def)
                 if (isPattern(x, y, pattern)) {
-                    const msg = sprintf("Def Pattern: %s\n%s\n%s", pattern.length, pattern.join("\n"), "---------------")
+                    const msg = ns.sprintf("Def Pattern: %s\n%s\n%s", pattern.length, pattern.join("\n"), "---------------")
                     return {
                         coords: [x, y],
                         msg: msg
@@ -1276,8 +1277,8 @@ export async function main(ns) {
         }
         return []
     }
-    /** @param {NS} ns
-     * @returns {{coords: number[]; msg: string;}} */
+    /**
+     * @returns {{coords: number[]; msg: string;} | []} */
     function disruptEyes() {
         let disrupt = []
         disrupt.push(...disrupt4)
@@ -1287,7 +1288,7 @@ export async function main(ns) {
         for (const [x, y] of moves) {
             for (const pattern of disrupt)
                 if (isPattern(x, y, pattern)) {
-                    const msg = sprintf("Eye Disruption: %s\n%s\n%s", pattern.length, pattern.join("\n"), "---------------")
+                    const msg = ns.sprintf("Eye Disruption: %s\n%s\n%s", pattern.length, pattern.join("\n"), "---------------")
                     return {
                         coords: [x, y],
                         msg: msg
@@ -1297,7 +1298,7 @@ export async function main(ns) {
         return []
     }
     /** @param {NS} ns
-     * @returns {Promise<false | {type:"move"|"pass"|"gameOver"; x:number; y:number;}} */
+     * @returns {Promise<false | {type:"move"|"pass"|"gameOver"; x:number; y:number;}>} */
     async function movePiece(ns, attack) {
         if (attack.coords === undefined) return false
         const [x, y] = attack.coords
@@ -1311,7 +1312,7 @@ export async function main(ns) {
         return results
     }
     /** @param {NS} ns
-     * @returns {Promise<false | {type:"move"|"pass"|"gameOver"; x:number; y:number;}} */
+     * @returns {Promise<false | {type:"move"|"pass"|"gameOver"; x:number; y:number;}>} */
     async function moveSnakeEyes(ns, attack) {
         if (attack.coords === undefined || !cheats) return false
         const [s1x, s1y, s2x, s2y] = attack.coords
@@ -1364,7 +1365,7 @@ export async function main(ns) {
 
         return false
     }
-    /** @returns {{coords: number[];msg: string;}} */
+    /** @returns {{coords: number[];msg: string;} | []} */
     function getOpeningMove() {
         const size = board[0].length
         switch (size) {

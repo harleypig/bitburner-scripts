@@ -1,6 +1,7 @@
 import { getConfiguration, disableLogs, formatDuration, formatMoney, } from './helpers.js'
 
 let haveHacknetServers = true; // Cached flag after detecting whether we do (or don't) have hacknet servers
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['max-payoff-time', '1h'], // Controls how far to upgrade hacknets. Can be a number of seconds, or an expression of minutes/hours (e.g. '123m', '4h')
     ['time', null], // alias for max-payoff-time
@@ -47,11 +48,11 @@ export async function main(ns) {
                 setStatus(ns, `Spending limit reached. Breaking...`);
                 break; // Hack, but we return a non-number (false) when we've bought all we can for the current config
             }
-            maxSpend -= moneySpent;
+            maxSpend -= Number(moneySpent);
         }
         catch (err) {
             setStatus(ns, `WARNING: hacknet-upgrade-manager.js Caught (and suppressed) an unexpected error in the main loop:\n` +
-                (typeof err === 'string' ? err : err.message || JSON.stringify(err)), false, 'warning');
+                (typeof err === 'string' ? err : err.message || JSON.stringify(err)));
         }
         if (continuous) await ns.sleep(interval);
     } while (continuous);
@@ -89,7 +90,7 @@ export function upgradeHacknet(ns, maxSpend, maxPayoffTimeSeconds = 3600 /* 3600
     let cost = 0;
     let upgradedValue = 0;
     let worstNodeProduction = Number.MAX_VALUE; // Used to how productive a newly purchased node might be
-    for (var i = 0; i < ns.hacknet.numNodes(); i++) {
+    for (let i = 0; i < ns.hacknet.numNodes(); i++) {
         let nodeStats = ns.hacknet.getNodeStats(i);
         if (haveHacknetServers) { // When a hacknet server runs scripts, nodeStats.production lags behind what it should be for current ram usage. Get the "raw" rate
             try { nodeStats.production = ns.formulas.hacknetServers.hashGainRate(nodeStats.level, 0, nodeStats.ram, nodeStats.cores, currentHacknetMult); }
@@ -97,7 +98,8 @@ export function upgradeHacknet(ns, maxSpend, maxPayoffTimeSeconds = 3600 /* 3600
         }
         worstNodeProduction = Math.min(worstNodeProduction, nodeStats.production);
         for (let up = 1; up < upgrades.length; up++) {
-            let currentUpgradeCost = upgrades[up].cost(i);
+            // Only upgrades[0] ("none") has a numeric cost, and the loop skips it
+            let currentUpgradeCost = /** @type {(i: number) => number} */ (upgrades[up].cost)(i);
             let payoff = upgrades[up].addedProduction(nodeStats) / currentUpgradeCost; // Production (Hashes per second) per dollar spent
             if (payoff > bestUpgradePayoff) {
                 nodeToUpgrade = i;

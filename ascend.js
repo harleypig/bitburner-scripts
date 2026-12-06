@@ -3,6 +3,7 @@ import {
     getActiveSourceFiles, getStockSymbols
 } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['install-augmentations', false], // By default, augs will only be purchased. Set this flag to install (a.k.a reset)
     /* OR */['reset', false], // An alias for the above flag, does the same thing.
@@ -46,7 +47,7 @@ export async function main(ns) {
     await getNsDataThroughFile(ns, 'ns.singularity.stopAction()');
 
     // Clear any global reserve so that all money can be spent
-    await ns.write("reserve.txt", 0, "w");
+    await ns.write("reserve.txt", "0", "w");
 
     // STEP 1: Liquidate Stocks and (SF9) Hacknet Hashes
     log(ns, 'Sell stocks and hashes...', true, 'info');
@@ -63,7 +64,7 @@ export async function main(ns) {
             log(ns, `INFO: Waiting for ${ownedStocks} owned stocks to be sold...`, false, 'info');
             pid = ns.run(getFilePath('stockmaster.js'), 1, '--liquidate');
             if (pid) await waitForProcessToComplete(ns, pid, true);
-            else log(ns, `ERROR: Failed to run "stockmaster.js --liquidate" to sell ${ownedStocks} owned stocks. Will try again soon...`, false, 'true');
+            else log(ns, `ERROR: Failed to run "stockmaster.js --liquidate" to sell ${ownedStocks} owned stocks. Will try again soon...`, false, 'error');
             await ns.sleep(1000);
             ownedStocks = await countOwnedStocks();
         } while (ownedStocks > 0);

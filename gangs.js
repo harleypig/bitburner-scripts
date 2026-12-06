@@ -47,6 +47,7 @@ let equipments = (/**@returns{{name: string;type: string;cost: number;stats: Equ
 let importantStats = [];
 
 let options;
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['training-percentage', 0.05], // Spend this percent of time randomly training gang members versus doing crime
     ['no-training', false], // Don't train unless all other tasks generate no gains or the member ascended recently (--min-training-ticks)
@@ -117,7 +118,7 @@ async function initialize(ns) {
         }
         await ns.sleep(1000);
     }
-    const playerData = await getNsDataThroughFile(ns, 'ns.getPlayer()');
+    await getNsDataThroughFile(ns, 'ns.getPlayer()');
     log(ns, "Collecting gang information...");
     const myGangInfo = await getNsDataThroughFile(ns, 'ns.gang.getGangInformation()');
     myGangFaction = myGangInfo.faction;
@@ -298,7 +299,7 @@ async function optimizeGangCrime(ns, myGangInfo) {
         factionRep = myGangInfo.respect / 75;
     const optStat = options['reputation-focus'] ? "respect" : options['money-focus'] ? "money" :
         // If not specified, automatically change focus based on achieved rep/money
-        factionRep > requiredRep ? "money" : (playerData.money > 1E11 || myGangInfo.respect) < 9000 ? "respect" : "both money and respect";
+        factionRep > requiredRep ? "money" : playerData.money > 1E11 || myGangInfo.respect < 9000 ? "respect" : "both money and respect";
     // Pre-compute how every gang member will perform at every task
     const memberTaskRates = Object.fromEntries(Object.values(dictMembers).map(m => [m.name, allTaskNames.map(taskName => ({
         name: taskName,
@@ -351,7 +352,7 @@ async function optimizeGangCrime(ns, myGangInfo) {
         myGangMembers.forEach(m => assignedTasks[m] = bestTaskAssignments[m].name); // Update work orders for all members
         const oldGangInfo = myGangInfo;
         await updateMemberActivities(ns, dictMembers);
-        const [optWanted, optRespect, optMoney] = myGangMembers.map(m => assignedTasks[m]).reduce(([w, r, m], t) => [w + t.wanted, r + t.respect, m + t.money], [0, 0, 0]);
+        const [optWanted, optRespect, optMoney] = myGangMembers.map(m => bestTaskAssignments[m]).reduce(([w, r, m], t) => [w + t.wanted, r + t.respect, m + t.money], [0, 0, 0]);
         if (optWanted != oldGangInfo.wantedLevelGainRate || optRespect != oldGangInfo.respectGainRate || optMoney != oldGangInfo.moneyGainRate)
             myGangInfo = await waitForGameUpdate(ns, oldGangInfo);
         log(ns, `SUCCESS: Optimized gang member crimes for ${optStat} with wanted gain tolerance ${wantedGainTolerance.toPrecision(2)} (${elapsed} ms). ` +
@@ -491,8 +492,9 @@ async function waitForGameUpdate(ns, oldGangInfo) {
     const maxWaitTime = 2500;
     const waitInterval = 100;
     const start = Date.now()
+    let latestGangInfo;
     while (Date.now() < start + maxWaitTime) {
-        var latestGangInfo = await getNsDataThroughFile(ns, 'ns.gang.getGangInformation()');
+        latestGangInfo = await getNsDataThroughFile(ns, 'ns.gang.getGangInformation()');
         if (JSON.stringify(latestGangInfo) != JSON.stringify(oldGangInfo)) {
             sequentialMisfires = 0;
             return latestGangInfo;

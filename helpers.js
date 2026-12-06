@@ -24,7 +24,8 @@ export function formatNumberShort(num, maxSignificantFigures = 6, maxDecimalPlac
     }
     if (Math.abs(num) > 10 ** (3 * symbols.length)) // If we've exceeded our max symbol, switch to exponential notation
         return num.toExponential(Math.min(maxDecimalPlaces, maxSignificantFigures - 1));
-    for (var i = 0, sign = Math.sign(num), num = Math.abs(num); num >= 1000 && i < symbols.length; i++) num /= 1000;
+    let i = 0, sign = Math.sign(num);
+    for (num = Math.abs(num); num >= 1000 && i < symbols.length; i++) num /= 1000;
     // TODO: A number like 9.999 once rounded to show 3 sig figs, will become 10.00, which is now 4 sig figs.
     return ((sign < 0) ? "-" : "") + num.toFixed(Math.max(0, Math.min(maxDecimalPlaces, maxSignificantFigures - Math.floor(1 + Math.log10(num))))) + symbols[i];
 }
@@ -88,10 +89,11 @@ export function formatDuration(duration) {
         portions.push(minutes + 'm');
         duration -= (minutes * msInMinute);
     }
+    /** @type {number|string} */
     let seconds = (duration / 1000.0)
     // Include millisecond precision if we're on the order of seconds
     seconds = (hours == 0 && minutes == 0) ? seconds.toPrecision(3) : seconds.toFixed(0);
-    if (seconds > 0) {
+    if (Number(seconds) > 0) {
         portions.push(seconds + 's');
         duration -= (minutes * 1000);
     }
@@ -148,9 +150,9 @@ export function getFnIsAliveViaNsPs(ns) {
  * Has the capacity to retry if there is a failure (e.g. due to lack of RAM available). Not recommended for performance-critical code.
  * @param {NS} ns The nestcript instance passed to your script's main entry point
  * @param {string} command The ns command that should be invoked to get the desired data (e.g. "ns.getServer('home')" )
- * @param {string?} fName (default "/Temp/{command-name}.txt") The name of the file to which data will be written to disk by a temporary process
- * @param {any[]?} args args to be passed in as arguments to command being run as a new script.
- * @param {boolean?} verbose (default false) If set to true, pid and result of command are logged.
+ * @param {string=} fName (default "/Temp/{command-name}.txt") The name of the file to which data will be written to disk by a temporary process
+ * @param {any[]=} args args to be passed in as arguments to command being run as a new script.
+ * @param {boolean=} verbose (default false) If set to true, pid and result of command are logged.
  * TODO: Switch to an args object, this is getting ridiculous
  **/
 export async function getNsDataThroughFile(ns, command, fName = null, args = [], verbose = false, maxRetries = 5, retryDelayMs = 50, silent = false) {
@@ -230,9 +232,9 @@ function getDefaultCommandFileName(command, ext = '.txt') {
  * @param {NS} ns The ns instance passed to your script's main entry point
  * @param {function} fnRun A single-argument function used to start the new script, e.g. `ns.run` or `(f,...args) => ns.exec(f, "home", ...args)`
  * @param {string} command The ns command that should be invoked to get the desired data (e.g. "ns.getServer('home')" )
- * @param {string?} fName (default "/Temp/{command-name}.txt") The name of the file to which data will be written to disk by a temporary process
- * @param {any[]?} args args to be passed in as arguments to command being run as a new script.
- * @param {boolean?} verbose (default false) If set to true, pid and result of command are logged.
+ * @param {string=} fName (default "/Temp/{command-name}.txt") The name of the file to which data will be written to disk by a temporary process
+ * @param {any[]=} args args to be passed in as arguments to command being run as a new script.
+ * @param {boolean=} verbose (default false) If set to true, pid and result of command are logged.
  **/
 export async function getNsDataThroughFile_Custom(ns, fnRun, command, fName = null, args = [], verbose = false, maxRetries = 5, retryDelayMs = 50, silent = false) {
     checkNsInstance(ns, '"getNsDataThroughFile_Custom"');
@@ -316,9 +318,9 @@ export function jsonReviver(key, val) {
 /** Evaluate an arbitrary ns command by writing it to a new script and then running or executing it.
  * @param {NS} ns The nestcript instance passed to your script's main entry point
  * @param {string} command The ns command that should be invoked to get the desired data (e.g. "ns.getServer('home')" )
- * @param {string?} fileName (default "/Temp/{command-name}.txt") The name of the file to which data will be written to disk by a temporary process
- * @param {any[]?} args args to be passed in as arguments to command being run as a new script.
- * @param {boolean?} verbose (default false) If set to true, the evaluation result of the command is printed to the terminal
+ * @param {string=} fileName (default "/Temp/{command-name}.txt") The name of the file to which data will be written to disk by a temporary process
+ * @param {any[]=} args args to be passed in as arguments to command being run as a new script.
+ * @param {boolean=} verbose (default false) If set to true, the evaluation result of the command is printed to the terminal
  */
 export async function runCommand(ns, command, fileName, args = [], verbose = false, maxRetries = 5, retryDelayMs = 50, silent = false) {
     checkNsInstance(ns, '"runCommand"');
@@ -347,8 +349,8 @@ function getExports(ns) {
  * @param {NS} ns The nestcript instance passed to your script's main entry point
  * @param {function} fnRun A single-argument function used to start the new sript, e.g. `ns.run` or `(f,...args) => ns.exec(f, "home", ...args)`
  * @param {string} command The ns command that should be invoked to get the desired data (e.g. "ns.getServer('home')" )
- * @param {string?} fileName (default "/Temp/{commandhash}-data.txt") The name of the file to which data will be written to disk by a temporary process
- * @param {any[]?} args args to be passed in as arguments to command being run as a new script.
+ * @param {string=} fileName (default "/Temp/{commandhash}-data.txt") The name of the file to which data will be written to disk by a temporary process
+ * @param {any[]=} args args to be passed in as arguments to command being run as a new script.
  **/
 export async function runCommand_Custom(ns, fnRun, command, fileName, args = [], verbose = false, maxRetries = 5, retryDelayMs = 50, silent = false) {
     checkNsInstance(ns, '"runCommand_Custom"');
@@ -404,7 +406,7 @@ export async function runCommand_Custom(ns, fnRun, command, fileName, args = [],
                     reason = `, but the reason is unclear. (Perhaps a syntax error?) This script requires ${formatRam(reqRam)} RAM, and ` +
                         `home has ${formatRam(homeMaxRam - homeUsedRam)} of ${formatRam(homeMaxRam)} free, which appears to be sufficient. ` +
                         `If you wish to troubleshoot, you can try manually running the script with the arguments listed below:`;
-            } catch (ex) { /* It was worth a shot. Stick with the generic error message. */ }
+            } catch { /* It was worth a shot. Stick with the generic error message. */ }
             return `The temp script was not run${reason}.` +
                 `\n  Script:  ${fileName}\n  Args:    ${JSON.stringify(args)}\n  Command: ${command}` +
                 `\nThe script that ran this will likely recover and try again later.`
@@ -417,7 +419,7 @@ export async function runCommand_Custom(ns, fnRun, command, fileName, args = [],
  * Importing incurs a maximum of 0.1 GB RAM (for ns.isRunning)
  * @param {NS} ns The nestcript instance passed to your script's main entry point
  * @param {number} pid The process id to monitor
- * @param {boolean?} verbose (default false) If set to true, pid and result of command are logged. **/
+ * @param {boolean=} verbose (default false) If set to true, pid and result of command are logged. **/
 export async function waitForProcessToComplete(ns, pid, verbose = false) {
     checkNsInstance(ns, '"waitForProcessToComplete"');
     if (!verbose) disableLogs(ns, ['isRunning']);
@@ -427,9 +429,9 @@ export async function waitForProcessToComplete(ns, pid, verbose = false) {
  * An advanced version of waitForProcessToComplete that lets you pass your own "isAlive" test to reduce RAM requirements (e.g. to avoid referencing ns.isRunning)
  * Importing incurs 0 GB RAM (assuming fnIsAlive is implemented using another ns function you already reference elsewhere like ns.ps)
  * @param {NS} ns The nestcript instance passed to your script's main entry point
- * @param {(pid: number) => Promise<boolean>} fnIsAlive A single-argument function used to start the new sript, e.g. `ns.isRunning` or `pid => ns.ps("home").some(process => process.pid === pid)`
+ * @param {(pid: number) => boolean | Promise<boolean>} fnIsAlive A single-argument function used to start the new sript, e.g. `ns.isRunning` or `pid => ns.ps("home").some(process => process.pid === pid)`
  * @param {number} pid The process id to monitor
- * @param {boolean?} verbose (default false) If set to true, pid and result of command are logged. **/
+ * @param {boolean=} verbose (default false) If set to true, pid and result of command are logged. **/
 export async function waitForProcessToComplete_Custom(ns, fnIsAlive, pid, verbose = false) {
     checkNsInstance(ns, '"waitForProcessToComplete_Custom"');
     if (!verbose) disableLogs(ns, ['sleep']);
@@ -437,7 +439,7 @@ export async function waitForProcessToComplete_Custom(ns, fnIsAlive, pid, verbos
     let start = Date.now();
     let sleepMs = 1;
     let done = false;
-    for (var retries = 0; retries < 1000; retries++) {
+    for (let retries = 0; retries < 1000; retries++) {
         if (!(await fnIsAlive(pid))) {
             done = true;
             break; // Script is done running
@@ -462,7 +464,8 @@ function asError(error) {
 }
 
 /** Helper to retry something that failed temporarily (can happen when e.g. we temporarily don't have enough RAM to run)
- * @param {NS} ns The nestcript instance passed to your script's main entry point */
+ * @param {NS} ns The nestcript instance passed to your script's main entry point
+ * @param {string | ((result: any) => string | Error | Promise<string>)} [errorContext] A message, or a function of the last result that returns one */
 export async function autoRetry(ns, fnFunctionThatMayFail, fnSuccessCondition, errorContext = "Success condition not met",
     maxRetries = 5, initialRetryDelayMs = 50, backoffRate = 3, verbose = false, tprintFatalErrors = true, silent = false) {
     // If any args were skipped by passing null or undefined, set them to the default
@@ -511,7 +514,7 @@ export async function autoRetry(ns, fnFunctionThatMayFail, fnSuccessCondition, e
 }
 
 /** Helper for extracting the error message from an error thrown by the game.
- * @param {Error|string} err A thrown error message or object
+ * @param {*} err A thrown error message or object (anything can be thrown)
 */
 export function getErrorInfo(err) {
     if (err === undefined || err == null) return "(null error)"; // Nothing caught
@@ -537,6 +540,7 @@ export function getErrorInfo(err) {
     }
     if (strErr) return strErr.trimEnd(); // Some stack traces have trailing line breaks.
     // Other types will be serialized
+    /** @type {string} */
     let typeName = typeof err; // Get the type thrown
     // If the type is an "object", try to get its name from the constructor name (may be minified)
     if (typeName == 'object') typeName = `${typeName} (${err.constructor.name})`;
@@ -549,7 +553,7 @@ export function getErrorInfo(err) {
  * @param {string} message The message to display
  * @param {boolean} alsoPrintToTerminal Set to true to print not only to the current script's tail file, but to the terminal
  * @param {""|"success"|"warning"|"error"|"info"} toastStyle - If specified, your log will will also become a toast notification
- * @param {int} */
+ * @param {number} maxToastLength */
 export function log(ns, message = "", alsoPrintToTerminal = false, toastStyle = "", maxToastLength = Number.MAX_SAFE_INTEGER) {
     checkNsInstance(ns, '"log"');
     ns.print(message);
@@ -583,8 +587,8 @@ export function scanAllServers(ns) {
 
 /** Get a dictionary of active source files, taking into account the current active bitNode as well (optionally disabled).
  * @param {NS} ns The nestcript instance passed to your script's main entry point
- * @param {bool} includeLevelsFromCurrentBitnode Set to true to use the current bitNode number to infer the effective source code level (for purposes of determining what features are unlocked)
- * @param {bool} silent Set to true if you want to minimize logging errors (e.g. due to not owning singularity or having insufficient RAM)
+ * @param {boolean} includeLevelsFromCurrentBitnode Set to true to use the current bitNode number to infer the effective source code level (for purposes of determining what features are unlocked)
+ * @param {boolean} silent Set to true if you want to minimize logging errors (e.g. due to not owning singularity or having insufficient RAM)
  * @returns {Promise<{[k: number]: number}>} A dictionary keyed by source file number, where the value is the level (between 1 and 3 for all but BN12) **/
 export async function getActiveSourceFiles(ns, includeLevelsFromCurrentBitnode = true, silent = true) {
     return await getActiveSourceFiles_Custom(ns, getNsDataThroughFile, includeLevelsFromCurrentBitnode, silent);
@@ -592,9 +596,9 @@ export async function getActiveSourceFiles(ns, includeLevelsFromCurrentBitnode =
 
 /** getActiveSourceFiles Helper that allows the user to pass in their chosen implementation of getNsDataThroughFile to minimize RAM usage
  * @param {NS} ns The nestcript instance passed to your script's main entry point
- * @param {(ns: NS, command: string, fName?: string, args?: any, verbose?: any, maxRetries?: number, retryDelayMs?: number, silent?: bool) => Promise<any>} fnGetNsDataThroughFile getActiveSourceFiles Helper that allows the user to pass in their chosen implementation of getNsDataThroughFile to minimize RAM usage
- * @param {bool} includeLevelsFromCurrentBitnode Set to true to use the current bitNode number to infer the effective source code level (for purposes of determining what features are unlocked)
- * @param {bool} silent Set to true if you want to minimize logging errors (e.g. due to not owning singularity or having insufficient RAM)
+ * @param {(ns: NS, command: string, fName?: string, args?: any, verbose?: any, maxRetries?: number, retryDelayMs?: number, silent?: boolean) => Promise<any>} fnGetNsDataThroughFile getActiveSourceFiles Helper that allows the user to pass in their chosen implementation of getNsDataThroughFile to minimize RAM usage
+ * @param {boolean} includeLevelsFromCurrentBitnode Set to true to use the current bitNode number to infer the effective source code level (for purposes of determining what features are unlocked)
+ * @param {boolean} silent Set to true if you want to minimize logging errors (e.g. due to not owning singularity or having insufficient RAM)
  * @returns {Promise<{[k: number]: number}>} A dictionary keyed by source file number, where the value is the level (between 1 and 3 for all but BN12) **/
 export async function getActiveSourceFiles_Custom(ns, fnGetNsDataThroughFile, includeLevelsFromCurrentBitnode = true, silent = true) {
     checkNsInstance(ns, '"getActiveSourceFiles"');
@@ -608,7 +612,7 @@ export async function getActiveSourceFiles_Custom(ns, fnGetNsDataThroughFile, in
     dictSourceFiles ??= {};
 
     // Try to get reset info
-    let resetInfo = (/**@returns{ResetInfo}*/() => null)();
+    let resetInfo = (/**@returns{Partial<ResetInfo>}*/() => null)();
     try {
         resetInfo = await fnGetNsDataThroughFile(ns, 'ns.getResetInfo()', null, null, null, null, null, silent);
     } catch { } // As above, suppress any errors and use a fall-back to survive low ram conditions.
@@ -642,7 +646,7 @@ export async function tryGetBitNodeMultipliers(ns) {
 
 /** tryGetBitNodeMultipliers Helper that allows the user to pass in their chosen implementation of getNsDataThroughFile to minimize RAM usage
  * @param {NS} ns The nestcript instance passed to your script's main entry point
- * @param {(ns: NS, command: string, fName?: string, args?: any, verbose?: any, maxRetries?: number, retryDelayMs?: number, silent?: bool) => Promise<any>} fnGetNsDataThroughFile getActiveSourceFiles Helper that allows the user to pass in their chosen implementation of getNsDataThroughFile to minimize RAM usage
+ * @param {(ns: NS, command: string, fName?: string, args?: any, verbose?: any, maxRetries?: number, retryDelayMs?: number, silent?: boolean) => Promise<any>} fnGetNsDataThroughFile getActiveSourceFiles Helper that allows the user to pass in their chosen implementation of getNsDataThroughFile to minimize RAM usage
  * @returns {Promise<BitNodeMultipliers>} the current bitNode multipliers, or a best guess if we do not currently have access. */
 export async function tryGetBitNodeMultipliers_Custom(ns, fnGetNsDataThroughFile) {
     checkNsInstance(ns, '"tryGetBitNodeMultipliers"');
@@ -679,7 +683,8 @@ export async function getHardCodedBitNodeMultipliers(ns, fnGetNsDataThroughFile,
         try { bn = (await fnGetNsDataThroughFile(ns, 'ns.getResetInfo()', '/Temp/reset-info.txt')).currentNode; }
         catch { /* We are expected to be fault-tolerant in low-ram conditions */ }
     }
-    return Object.fromEntries(Object.entries({
+    // Cast: Object.fromEntries loses the keys, but the table holds every BitNodeMultipliers property.
+    return /** @type {BitNodeMultipliers} */ (/** @type {unknown} */ (Object.fromEntries(Object.entries({
         AgilityLevelMultiplier: /*     */[1, 1, 1, 1, 1, 1, 1, 1, 0.45, 0.4, 1, 1, 0.7, 0.5],
         AugmentationMoneyCost: /*      */[1, 1, 3, 1, 2, 1, 3, 1, 1, 5, 2, 1, 1, 1.5],
         AugmentationRepCost: /*        */[1, 1, 3, 1, 1, 1, 1, 1, 1, 2, 1, 1, 1, 1],
@@ -732,7 +737,7 @@ export async function getHardCodedBitNodeMultipliers(ns, fnGetNsDataThroughFile,
         StaneksGiftPowerMultiplier: /* */[1, 2, 0.75, 1.5, 1.3, 0.5, 0.9, 1, 0.5, 0.75, 1, 1, 2, 0.5],
         StaneksGiftExtraSize: /*       */[0, -6, -2, 0, 0, 2, -1, -99, 2, -3, 0, 1, 1, -1],
         WorldDaemonDifficulty: /*      */[1, 5, 2, 3, 1.5, 2, 2, 1, 2, 2, 1.5, 1, 3, 5]
-    }).map(([mult, values]) => [mult, values[bn - 1]]));
+    }).map(([mult, values]) => [mult, values[bn - 1]]))));
 }
 
 /** Returns the number of instances of the current script running on the specified host.

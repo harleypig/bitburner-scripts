@@ -4,6 +4,7 @@ import {
 } from './helpers.js'
 
 let options;
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['first', []], // Grind rep with these factions first. Also forces a join of this faction if we normally wouldn't (e.g. no desired augs or all augs owned)
     ['skip', []], // Don't work for these factions
@@ -94,8 +95,6 @@ const preferredCompanyFactionOrder = [
 const preferredCrimeFactionOrder = ["Slum Snakes", "Tetrads", "Speakers for the Dead", "The Syndicate", "The Dark Army", "The Covenant", "Daedalus", "Netburners", "NiteSec", "The Black Hand"];
 // Gang factions in order of ease-of-invite. If gangs are available, as we near 54K Karma to unlock gangs (as per --karma-threshold-for-gang-invites), we will attempt to get into any/all of these.
 const desiredGangFactions = ["Slum Snakes", "The Syndicate", "The Dark Army", "Speakers for the Dead"];
-// Previously this was needed because you couldn't work for any gang factions once in a gang, but that was changed.
-const allGangFactions = ["Speakers for the Dead", "The Dark Army", "The Syndicate", "Tetrads", "Slum Snakes", "The Black Hand", "NiteSec"];
 
 const loopSleepInterval = 5000; // 5 seconds
 const statusUpdateInterval = 60 * 1000; // 1 minute (outside of this, minor updates in e.g. stats aren't logged)
@@ -316,6 +315,7 @@ async function mainLoop(ns) {
         !firstFactions.includes(f) && !skipFactions.includes(f) && !softCompletedFactions.includes(f)));
     for (const faction of factionWorkOrder) {
         if (breakToMainLoop()) break; // Only continue on to the next faction if it isn't time for a high-level update.
+        /** @type {boolean|void} */
         let earnedNewFactionInvite = false;
         if (preferredCompanyFactionOrder.includes(faction)) // If this is a company faction, we need to work for the company first
             earnedNewFactionInvite = await workForMegacorpFactionInvite(ns, faction, true);
@@ -378,6 +378,7 @@ async function mainLoop(ns) {
 
     // Strategy 9: Busy ourselves for a while longer, then loop to see if there anything more we can do for the above factions
     let factionsWeCanWorkFor = joinedFactions.filter(f => !options.skip.includes(f) && !cannotWorkForFactions.includes(f) && f != playerGang);
+    /** @type {boolean|void} */
     let foundWork = false;
     // Work for the faction we already have the most favor with (to earn stat EXP and rep for additional neuroflux levels)
     if (factionsWeCanWorkFor.length > 0 && !options['crime-focus']) { // Unless we've been asked to prioritize crime (e.g. for Karma)
@@ -427,6 +428,7 @@ const classHeuristic = (player, stat) => heuristic(player, stat, bitNodeMults.Cl
 /** @param {NS} ns */
 async function earnFactionInvite(ns, factionName) {
     let player = await getPlayerInfo(ns);
+    /** @type {string[]} */
     const joinedFactions = player.factions;
     if (joinedFactions.includes(factionName)) return true;
     var invitations = await checkFactionInvites(ns);
@@ -442,6 +444,7 @@ async function earnFactionInvite(ns, factionName) {
         return ns.print(`${reasonPrefix} precluding faction "${precludingFaction}"" has been joined.`);
     let requirement;
     // See if we can take action to earn an invite for the next faction under consideration
+    /** @type {boolean|void} */
     let workedForInvite = false;
     // If committing crimes can help us join a faction - we know how to do that
     let doCrime = false;
@@ -728,9 +731,10 @@ export async function waitForFactionInvite(ns, factionName, maxWaitTime = waitFo
     ns.print(`Waiting for invite from faction "${factionName}" (game may delay this up to ${formatDuration(maxWaitTime)})...`);
     let waitTime = maxWaitTime;
     let lastFactionCount = null;
+    let invitations, joinedFactions;
     do {
-        var invitations = await checkFactionInvites(ns);
-        var joinedFactions = (await getPlayerInfo(ns)).factions;
+        invitations = await checkFactionInvites(ns);
+        joinedFactions = (await getPlayerInfo(ns)).factions;
         const factionCount = invitations.length + joinedFactions.length;
         if (invitations.includes(factionName) || joinedFactions.includes(factionName))
             break;
@@ -780,8 +784,11 @@ async function getResetInfoRd(ns) {
     return await getNsDataThroughFile(ns, `ns.getResetInfo()`);
 }
 
+/** The result of ns.singularity.getCurrentWork() with every task type's fields optional, since it is {} when not working
+ * @typedef {{ type?: Task["type"], cyclesWorked?: number, crimeType?: string, classType?: string, location?: string, companyName?: string, factionName?: string, factionWorkType?: string, augmentation?: string }} CurrentWork */
+
 /** @param {NS} ns
- * @returns {Promise<Task>} The result of ns.singularity.getCurrentWork() */
+ * @returns {Promise<CurrentWork>} The result of ns.singularity.getCurrentWork() */
 async function getCurrentWorkInfo(ns) {
     return (await getNsDataThroughFile(ns, 'ns.singularity.getCurrentWork()')) ?? {}; // Easier than null-coalescing everywhere
 }
@@ -793,7 +800,7 @@ async function checkFactionInvites(ns) {
 }
 
 /** @param {NS} ns
- *  @returns {Promise<GangGenInfo|boolean>} Gang information, if we're in a gang, or False */
+ *  @returns {Promise<GangGenInfo|false>} Gang information, if we're in a gang, or False */
 async function getGangInfo(ns) {
     return await getNsDataThroughFile(ns, 'ns.gang.inGang() ? ns.gang.getGangInformation() : false', '/Temp/gang-stats.txt')
 }
@@ -838,8 +845,8 @@ let lastInterruptionNotice = "";
 /** Checks whether the current work being perform qualifies as a valid interruption (true),
  *  or whether we should go back to what we were doing before we were interrupted (false).
  * @param {NS} ns
- * @param {Task?} currentWork (optional) The work the player is currently doing, if already retrieved.
- * @return {bool} true if we should stop what we're doing and let the interruption continue.
+ * @param {CurrentWork?} currentWork (optional) The work the player is currently doing, if already retrieved.
+ * @return {Promise<boolean>} true if we should stop what we're doing and let the interruption continue.
  */
 async function isValidInterruption(ns, currentWork = null) {
     let interruptionNotice = "";
@@ -903,7 +910,7 @@ export async function workForSingleFaction(ns, factionName, forceUnlockDonations
         factionRepRequired = Math.max(factionRepRequired, favorRepRequired)
     if (forceBestAug)// If forced, ensure we earn enough rep to buy the highest rep augmentation
         factionRepRequired = Math.max(factionRepRequired, highestRepAug);
-    if (forceRep !== true && forceRep > 0) // If forceRep is a number (not just a flag 'true'), ensure we earn the specified rep amount
+    if (typeof forceRep == 'number' && forceRep > 0) // If forceRep is a number (not just a flag 'true'), ensure we earn the specified rep amount
         factionRepRequired = Math.max(factionRepRequired, forceRep)
     // Check for any reasons to skip working for this faction
     if (!forceRep && highestRepAug == -1 && !firstFactions.includes(factionName) && !options['get-invited-to-every-faction'])
@@ -1073,6 +1080,7 @@ async function detectBestFactionWork(ns, factionName) {
 /** @param {NS} ns
  *  @param {Array<string>} megacorpFactionsInPreferredOrder - The list of all corporate factions to work for, sorted in the order they should be worked for
  *  @param {Array<string>} megacorpFactionsInPreferredOrder - The list of all corporate factions, sorted in the order they should be worked for
+ *  @param {boolean} [oneCompanyFactionAtATime]
  * */
 export async function workForAllMegacorps(ns, megacorpFactionsInPreferredOrder, alsoWorkForCompanyFactions, oneCompanyFactionAtATime) {
     let player = await getPlayerInfo(ns);
@@ -1083,6 +1091,7 @@ export async function workForAllMegacorps(ns, megacorpFactionsInPreferredOrder, 
         ns.print(`${joinedCompanyFactions.length} companies' factions have already been joined: ${joinedCompanyFactions.join(", ")}`)
     let doFactionWork = alsoWorkForCompanyFactions && oneCompanyFactionAtATime;
     // Earn each obtainabl megacorp faction invite, and optionally also grind faction rep
+    /** @type {boolean|void} */
     let earnedAnyInvite = false;
     for (const factionName of megacorpFactionsInPreferredOrder) {
         const earnedInvite = await workForMegacorpFactionInvite(ns, factionName, doFactionWork);

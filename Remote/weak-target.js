@@ -5,12 +5,12 @@ export async function main(ns) {
     const [
         /*args[0]*/ target = "",
         /*args[1]*/ start_time = 0,
-        /*args[2]*/ duration = 0,
-        /*args[3]*/ description = "",
+        /*args[2]*/ _duration = 0,
+        /*args[3]*/ _description = "",
         // Note, unlike Grow / Hack, no stock manipulation arg here.
         /*args[4]*/ silentMisfires = false,
         /*args[5]*/ loopingMode = false
-    ] = ns.args;
+    ] = /** @type {[string, number, number, string, number, number]} */ (ns.args); // Cast: the arg types daemon.js launches this with
 
     // We may need to sleep before we start the operation to align ourselves properly with other batch cycle (HGW) operations
     let sleepDuration = start_time - Date.now();

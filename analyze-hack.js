@@ -1,5 +1,6 @@
 import { getConfiguration, disableLogs, formatMoney as importedFormatMoney, formatDuration, scanAllServers } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['all', false], // Set to true to report on all servers, not just the ones within our hack level
     ['silent', false], // Set to true to disable outputting the best servers to the terminal
@@ -13,6 +14,8 @@ export function autocomplete(data, args) {
     data.flags(argsSchema);
     return [];
 }
+
+/** @typedef {Server & { estHackPercent?: number, theoreticalGainRate?: number, gainRate?: number, expRate?: number }} AnalyzedServer */
 
 /** @param {NS} ns **/
 export async function main(ns) {
@@ -43,6 +46,7 @@ export async function main(ns) {
     //ns.print(JSON.stringify(player));
 
     if (options['at-hack-level']) player.skills.hacking = options['at-hack-level'];
+    /** @type {AnalyzedServer[]} */
     let servers = serverNames.map(ns.getServer);
     // Compute the total RAM available to us on all servers (e.g. for running hacking scripts)
     var ram_total = servers.reduce(function (total, server) {
@@ -54,7 +58,7 @@ export async function main(ns) {
     let formatMoney = (amt) => amt > 0.01 ? importedFormatMoney(amt) : '$' + amt.toPrecision(3);
 
     /** Helper to compute server gain/exp rates at a specific hacking level
-     * @param {Server} server
+     * @param {AnalyzedServer} server
      * @param {Player} player */
     function getRatesAtHackLevel(server, player, hackLevel) {
         let theoreticalGainRate, cappedGainRate, expRate;

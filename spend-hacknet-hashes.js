@@ -2,6 +2,7 @@ import { log as log_helper, getConfiguration, disableLogs, formatMoney, formatDu
 
 const sellForMoney = 'Sell for Money';
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['l', false], // Spend hashes as soon as we can afford any --spend-on purchase item. Otherwise, only spends when nearing capacity.
     ['liquidate', false], // Long-form of above flag

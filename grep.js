@@ -15,7 +15,8 @@ export async function main(ns) {
     const search = args.length == 1 ? args[0] : args.slice(1, args.length).join(" ");
     // Two or more arguments, treat the first argument as a file name
     if (args.length > 1) {
-        const fileName = args[0];
+        // A file name; the game itself also accepts a number here
+        const fileName = /** @type {string} */ (args[0]);
         const contents = ns.read(fileName);
         if (!contents) return ns.tprint(`ERROR: File not found: "${fileName}".\n${usage}`);
         const output = searchRows(contents, search, fileName);

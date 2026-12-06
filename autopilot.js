@@ -4,6 +4,7 @@ import {
     formatMoney, formatDuration, formatNumber, getErrorInfo, tail, jsonReplacer
 } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [ // The set of all command line arguments
     ['next-bn', 0], // If we destroy the current BN, the next BN to start
     ['disable-auto-destroy-bn', false], // Set to true if you do not want to auto destroy this BN when done
@@ -95,7 +96,7 @@ export async function main(ns) {
     let killScripts = []; // A list of scripts flagged to be restarted due to changes in priority
     let dictOwnedSourceFiles = (/**@returns{{[k: number]: number;}}*/() => [])(); // Player owned source files
     let dictServerHackReqs = (/**@returns{{[serverName: string]: number;}}*/() => undefined)(); // Hacking requirement for each server
-    let unlockedSFs = [], nextBn = 0; // Info for the current bitnode
+    let unlockedSFs = (/**@returns{{[k: number]: number;}}*/() => [])(), nextBn = 0; // Info for the current bitnode
     let resetInfo = (/**@returns{ResetInfo}*/() => undefined)(); // Information about the current bitnode
     let bitNodeMults = (/**@returns{BitNodeMultipliers}*/() => undefined)(); // bitNode multipliers that can be automatically determined after SF-5
     let playerInstalledAugCount = (/**@returns{null|number}*/() => null)(); // Number of augs installed, or null if we don't have SF4 and can't tell.
@@ -165,13 +166,13 @@ export async function main(ns) {
                 playerInstalledAugCount = installedAugmentations.length;
             }
         } catch (err) {
-            if (unlockedSFs[4] || 0 == 3) throw err; // No idea why this failed, treat as temporary and allow auto-retry.
+            if ((unlockedSFs[4] || 0) == 3) throw err; // No idea why this failed, treat as temporary and allow auto-retry.
             log(ns, `WARNING: You only have SF4 level ${unlockedSFs[4]}. Without level 3, some singularity functions will be ` +
                 `too expensive to run until you have bought a lot of home RAM.`, true);
         }
         // We currently no longer have any one-time logic that needs to be run at the start of a new bitnode
         //if (getTimeInBitnode() < 60 * 1000) // Skip initialization if we've been in the bitnode for more than 1 minute
-        //    await initializeNewBitnode(ns);
+        //    await _initializeNewBitnode(ns);
 
         // Decide what the next-up bitnode should be
         const getSFLevel = bn => Number(bn + "." + ((dictOwnedSourceFiles[bn] || 0) + (resetInfo.currentNode == bn ? 1 : 0)));
@@ -232,7 +233,7 @@ export async function main(ns) {
 
     /** Logic run once at the beginning of a new BN
      * @param {NS} ns */
-    async function initializeNewBitnode(ns) {
+    async function _initializeNewBitnode(ns) {
         // Nothing to do here (yet)
     }
 
@@ -268,7 +269,7 @@ export async function main(ns) {
             try {
                 installedAugmentations = await getNsDataThroughFile(ns, 'ns.singularity.getOwnedAugmentations()', '/Temp/player-augs-installed.txt');
                 playerInstalledAugCount = installedAugmentations.length;
-            } catch (err) {
+            } catch {
                 log(ns, `WARNING: failed to update owned augmentations (low RAM?)`, true);
             }
         }
@@ -478,10 +479,9 @@ export async function main(ns) {
     }
 
     /** Helper to get the first instance of a running script by name.
-     * @param {NS} ns
      * @param {string} baseScriptName The name of a script (before applying getFilePath)
      * @param {ProcessInfo[]} runningScripts - (optional) Cached list of running scripts to avoid repeating this expensive request
-     * @param {(value: ProcessInfo, index: number, array: ProcessInfo[]) => unknown} filter - (optional) Filter the list of processes beyond just matching on the script name */
+     * @param {(value: ProcessInfo) => unknown} [filter] - (optional) Filter the list of processes beyond just matching on the script name */
     function findScriptHelper(baseScriptName, runningScripts, filter = null) {
         return runningScripts.filter(s => s.filename == getFilePath(baseScriptName) && (!filter || filter(s)))[0];
     }
@@ -507,7 +507,7 @@ export async function main(ns) {
         if (lastScriptsCheck > Date.now() - options['interval-check-scripts']) return;
         lastScriptsCheck = Date.now();
         const runningScripts = await getRunningScripts(ns); // Cache the list of running scripts for the duration
-        const findScript = /** @param {(value: ProcessInfo, index: number, array: ProcessInfo[]) => unknown} filter @returns {ProcessInfo} */
+        const findScript = /** @param {(value: ProcessInfo) => unknown} [filter] @returns {ProcessInfo} */
             (baseScriptName, filter = null) => findScriptHelper(baseScriptName, runningScripts, filter);
 
         // Kill any scripts that were flagged for restart
@@ -535,6 +535,7 @@ export async function main(ns) {
         }
 
         // Spend hacknet hashes on our boosting best hack-income server once established
+        /** @type {ProcessInfo|false} */
         let existingSpendHashesProc = findScript('spend-hacknet-hashes.js', s => s.args.includes("--spend-on-server"))
         if ((9 in unlockedSFs) && getTimeInAug() >= options['time-before-boosting-best-hack-server']
             && 0 != bitNodeMults.ScriptHackMoney * bitNodeMults.ScriptHackMoneyGain) // No point in boosting hack income if it's scaled to 0 in the current BN
@@ -591,7 +592,8 @@ export async function main(ns) {
             const hackThreshold = options['high-hack-threshold']; // If player.skills.hacking level is about 8000, tweak daemon to increase income rates
             // When our hack level gets sufficiently high, hack/grow/weaken go so fast that spawning new scripts for each cycle becomes very
             // expensive / laggy. To help with this, daemon.js supports "looping mode", to just spawn one long-lived script that does H/G/W in a loop.
-            if (false /* TODO: LOOPING MODE DISABLED UNTIL WORKING BETTER */ && player.skills.hacking >= hackThreshold) {
+            const loopingModeEnabled = false; // TODO: LOOPING MODE DISABLED UNTIL WORKING BETTER
+            if (loopingModeEnabled && player.skills.hacking >= hackThreshold) {
                 daemonArgs = ["--looping-mode", "--cycle-timing-delay", 40, "--queue-delay", 2000, "--initial-max-targets", 61, "--silent-misfires", "--no-share",
                     "--recovery-thread-padding", Math.min(5.0, player.skills.hacking / hackThreshold)]; // Use more recovery thread padding as our hack level increases
                 // Log a special notice if we're going to be relaunching daemon.js for this reason
@@ -674,6 +676,7 @@ export async function main(ns) {
         }
 
         // Default work for faction args we think are ideal for speed-running BNs
+        /** @type {(string|number)[]} */
         const workForFactionsArgs = [
             "--fast-crimes-only", // Essentially means we do mug until we can do homicide, then stick to homicide
             "--get-invited-to-every-faction" // Join factions even we have all their augs. Good for having NeuroFlux providers
@@ -810,7 +813,7 @@ export async function main(ns) {
      *             owned_augs: string[], owned_count: number, owned_count_nf: number, owned_count_ex_nf: number,
      *             awaiting_install_augs: string[], awaiting_install_count: number, awaiting_install_count_nf: number, awaiting_install_count_ex_nf: number,
      *             affordable_augs: string[], affordable_count: number, affordable_count_nf: number, affordable_count_ex_nf: number,
-     *             total_rep_cost: number, total_aug_cost: number, unowned_count: number }} */
+     *             total_rep_cost: number, total_aug_cost: number, unpurchased_count: number }} */
     function getFactionManagerOutput(ns) {
         const facmanOutput = ns.read(factionManagerOutputFile)
         return !facmanOutput ? null : JSON.parse(facmanOutput)
@@ -936,7 +939,7 @@ export async function main(ns) {
                 }
                 log(ns, purchaseChangeLog, true);
             }
-            ns.write("reserve.txt", totalCost, "w"); // Should prevent other scripts from spending this money
+            ns.write("reserve.txt", String(totalCost), "w"); // Should prevent other scripts from spending this money
         }
         // We must wait until the configured cooldown elapses before we install augs.
         if (installCountdown > Date.now()) {
@@ -974,7 +977,7 @@ export async function main(ns) {
      *           owned_augs: string[], owned_count: number, owned_count_nf: number, owned_count_ex_nf: number,
      *           awaiting_install_augs: string[], awaiting_install_count: number, awaiting_install_count_nf: number, awaiting_install_count_ex_nf: number,
      *           affordable_augs: string[], affordable_count: number, affordable_count_nf: number, affordable_count_ex_nf: number,
-     *           total_rep_cost: number, total_aug_cost: number, unowned_count: number }} facmanOutput
+     *           total_rep_cost: number, total_aug_cost: number, unpurchased_count: number }} facmanOutput
     */
     async function shouldDelayInstall(ns, player, facmanOutput) {
         // Don't install if we're currently grafting an augmentation
@@ -1042,7 +1045,7 @@ export async function main(ns) {
 
     /** Checks if we are current grafting. If so, certain actions should not be taken.
      * @param {NS} ns
-     * @returns {bool} true if the player is grafting, false otherwise. */
+     * @returns {Promise<boolean>} true if the player is grafting, false otherwise. */
     async function checkIfGrafting(ns) {
         let currentWork = (/**@returns{Task|null}*/() => null)();
         currentWork = await getNsDataThroughFile(ns, 'ns.singularity.getCurrentWork()');
@@ -1063,7 +1066,7 @@ export async function main(ns) {
         if (reservedPurchase) return; // Do not mess with money reserved for installing augmentations
         const currentReserve = Number(ns.read("reserve.txt") || 0);
         if (reservingMoneyForDaedalus) // Reserve 100b to get the daedalus invite
-            return currentReserve == 100E9 ? true : ns.write("reserve.txt", 100E9, "w");
+            return currentReserve == 100E9 ? true : ns.write("reserve.txt", String(100E9), "w");
         // Otherwise, reserve money for stocks for a while, as it's our main source of income early in the BN
         // It also acts as a decent way to save up for augmentations
         const minStockValue = 8E9; // At a minimum 8 of the 10 billion earned from the casino must be reserved for buying stock
@@ -1072,7 +1075,7 @@ export async function main(ns) {
         const reserveCap = 1E12; // As we start start to earn crazy money, we will hit the stock market cap, so cap the maximum reserve
         // Dynamically update reserved cash based on how much money is already converted to stocks.
         const reserve = Math.min(reserveCap, Math.max(0, player.money * minStockPercent, minStockValue - stocksValue));
-        return currentReserve == reserve ? true : ns.write("reserve.txt", reserve, "w"); // Reserve for stocks
+        return currentReserve == reserve ? true : ns.write("reserve.txt", String(reserve), "w"); // Reserve for stocks
         // NOTE: After several iterations, I decided that the above is actually best to keep in all scenarios:
         // - Casino.js ignores the reserve, so the above takes care of ensuring our casino seed money isn't spent
         // - In low-income situations, stockmaster will be our best source of income. We invoke it such that it ignores
@@ -1148,8 +1151,8 @@ export async function main(ns) {
     /** Helper to log a message, but only the first time it is encountered.
      * @param {NS} ns
      * @param {string} message The message to log, only if it hasn't been previously logged. 
-     * @param {boolean} alsoPrintToTerminal Set to true to print not only to the current script's tail file, but to the terminal
-     * @param {""|"success"|"warning"|"error"|"info"} toastStyle - If specified, your log will will also become a toast notification */
+     * @param {boolean} [alsoPrintToTerminal] Set to true to print not only to the current script's tail file, but to the terminal
+     * @param {""|"success"|"warning"|"error"|"info"} [toastStyle] - If specified, your log will will also become a toast notification */
     function log_once(ns, message, alsoPrintToTerminal, toastStyle) {
         if (logged_once.has(message))
             return;

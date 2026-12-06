@@ -1,5 +1,6 @@
 import { getConfiguration, formatRam, formatMoney, formatNumber } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['hide-stats', false], // Set to false to hide detailed server statistics (RAM, max money, etc...)
 ];
@@ -77,11 +78,11 @@ export function main(ns) {
             + `${(shouldBackdoor ? ` <span class="${factionServers.includes(serverName) ? "faction " : ""}backdoor">[<a>backdoor</a>]</span>` : '')}`
             + ` ${contracts.map(c => `<span class="cct" title="${c}">@</span>`).join('')}`
             + (showStats ? ` <span class="serverStats">... ` +
-                `Money: ` + ((server.moneyMax ?? 0 > 0 ? `${formatMoney(server.moneyAvailable ?? 0, 4, 1).padStart(7)} / ` : '') +
+                `Money: ` + (((server.moneyMax ?? 0) > 0 ? `${formatMoney(server.moneyAvailable ?? 0, 4, 1).padStart(7)} / ` : '') +
                     `${formatMoney(server.moneyMax ?? 0, 4, 1).padStart(7)} `).padEnd(18) +
                 `Sec: ${formatNumber(server.hackDifficulty ?? 0, 0, 0).padStart(3)}/${formatNumber(server.minDifficulty ?? 0, 0, 0)} `.padEnd(13) +
                 `RAM: ${formatRam(server.maxRam ?? 0).replace(' ', '').padStart(6)}` + (
-                    server.maxRam ?? 0 > 0 ? ` (${formatNumber(server.ramUsed * 100.0 / server.maxRam, 0, 1)}% used)` : '') +
+                    (server.maxRam ?? 0) > 0 ? ` (${formatNumber(server.ramUsed * 100.0 / server.maxRam, 0, 1)}% used)` : '') +
                 `</span>` : '')
             + "</span>"
     }
@@ -112,7 +113,7 @@ export function main(ns) {
         if (orderNumber == 0) orderNumber = ns.scan(serverA).length - ns.scan(serverB).length;
         // Purchased servers to the very top
         if (orderNumber == 0)
-            orderNumber = getServerInfo(serverB).purchasedByPlayer - getServerInfo(serverA).purchasedByPlayer;
+            orderNumber = Number(getServerInfo(serverB).purchasedByPlayer) - Number(getServerInfo(serverA).purchasedByPlayer);
         // Hack: compare just the first 2 chars to keep purchased servers in order purchased
         if (orderNumber == 0)
             orderNumber = serverA.slice(0, 2).toLowerCase().localeCompare(serverB.slice(0, 2).toLowerCase());
