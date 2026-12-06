@@ -48,9 +48,12 @@ commented-out code still triggers the warning.
   `alainbryden/bitburner-scripts`. Do not open issues or pull requests
   there, and do not suggest it for routine fixes; upstream takes only
   significant changes. Fixes land on this fork's `harleypig` branch, which
-  is its default. `gh` targets the fork's parent by default, so pass
-  `--repo harleypig/bitburner-scripts --base harleypig` when opening a pull
-  request.
+  is its default. The repository `gh` works on is a setting stored in each
+  clone: set it once with `gh repo set-default harleypig/bitburner-scripts`,
+  or pass `--repo harleypig/bitburner-scripts` on each command. A pull
+  request's base is `harleypig`, and passing
+  `--repo harleypig/bitburner-scripts --base harleypig` to `gh pr create` is
+  always safe.
 - **`git-pull.js` downloads from this fork.** By default it fetches the
   `harleypig` branch of `harleypig/bitburner-scripts` and skips the `Temp/`,
   `tests/` and `.github/` folders (its `--omit-folder` default). Pass
