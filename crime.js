@@ -20,9 +20,12 @@ export async function main(ns) {
 /** @param {NS} ns **/
 async function legacyAutoCrime(ns, crime = "Mug") {
     let interval = 100;
+    let wait = 0;
     while (true) {
         let maxBusyLoops = 100;
-        while ((await getNsDataThroughFile(ns, `ns.singularity.isBusy()`)) && maxBusyLoops-- > 0) {
+        // The game repeats a crime until something else stops it, so only (re)commit when the player is not already doing ours
+        const doingOurCrime = (await getNsDataThroughFile(ns, 'ns.singularity.getCurrentWork()'))?.crimeType == crime;
+        while (!doingOurCrime && (await getNsDataThroughFile(ns, `ns.singularity.isBusy()`)) && maxBusyLoops-- > 0) {
             await ns.sleep(interval);
             ns.print("Waiting to no longer be busy...");
         }
@@ -31,7 +34,8 @@ async function legacyAutoCrime(ns, crime = "Mug") {
             return;
         }
         tail(ns); // Force a tail window open when auto-criming, or else it's very difficult to stop if it was accidentally closed.
-        let wait = 10 + (await getNsDataThroughFile(ns, 'ns.singularity.commitCrime(ns.args[0])', null, [crime]));
+        if (!doingOurCrime || !wait) // Commit once on the first loop even if our crime is already running, to learn its duration
+            wait = 10 + (await getNsDataThroughFile(ns, 'ns.singularity.commitCrime(ns.args[0])', null, [crime]));
         ns.print(`Karma: ${formatNumberShort(ns.heart.break())} Committing crime \"${crime}\" and sleeping for ${formatDuration(wait)}...`);
         await ns.sleep(wait);
     }

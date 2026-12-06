@@ -108,6 +108,7 @@ export async function main(ns) {
     let bnCompletionSuppressed = false; // Flag if we've detected that we've won the BN, but are suppressing a restart
     let sleevesMaxedOut = false; // Flag used only when the player is replaying BN 10 with all sleeves but has suppressed auto-destroying the BN, to allow continued auto-installs
     let loggedBnCompletion = false; // Flag set to ensure that if we choose to stay in the BN, we only log the "BN completed" message once per reset.
+    let ranCompletionScript = false; // Flag set once the --on-completion-script has been launched, so a BN we stay in does not relaunch it every loop.
     let have4STixApi = false; // Whether we have access to the 4S (stockmarket) API. Once confirmed true, we can stop checking.
     let have4SData = false; // Whether we have access to 4S (stockmarket) data. Once confirmed true, we can stop checking.
 
@@ -387,8 +388,8 @@ export async function main(ns) {
                 bnComplete = false;
         }
 
-        // Detect the BB win condition (requires SF7 (bladeburner API) or being in BN6)
-        if (7 in unlockedSFs) // No point making this async check if bladeburner API is unavailable
+        // Detect the BB win condition (the bladeburner API requires SF6 or SF7, or being in BN6 or BN7)
+        if (6 in unlockedSFs || 7 in unlockedSFs) // No point making this async check if bladeburner API is unavailable
             playerInBladeburner = playerInBladeburner || await getNsDataThroughFile(ns, 'ns.bladeburner.inBladeburner()');
         if (!bnComplete && playerInBladeburner)
             bnComplete = await getNsDataThroughFile(ns,
@@ -413,8 +414,9 @@ export async function main(ns) {
         }
 
         // Run the --on-completion-script if specified
-        if (options['on-completion-script']) {
+        if (options['on-completion-script'] && !ranCompletionScript) {
             const pid = launchScriptHelper(ns, options['on-completion-script'], unEscapeArrayArgs(options['on-completion-script-args']), false);
+            ranCompletionScript = !!pid;
             if (pid) await waitForProcessToComplete(ns, pid);
         }
 

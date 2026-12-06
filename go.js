@@ -166,6 +166,7 @@ export async function main(ns) {
         const startBoard = await go_getBoardState(ns)
         let inProgress = false
         turn = 0
+        currentValidMovesTurn = -1
         START = performance.now()
         //If we have already moved, jump the turn to 3 to get out of Opening Moves
         for (let x = 0; x < startBoard[0].length; x++) {
@@ -180,7 +181,7 @@ export async function main(ns) {
         }
         const currentGame = await ns.go.opponentNextTurn(false)
         checkNewGame(ns, currentGame)
-        const playStyle = getStyle(ns);
+        let playStyle = getStyle(ns);
         while (true) {
             turn++
             board = await go_getBoardState(ns);
@@ -340,6 +341,7 @@ export async function main(ns) {
                 } //End of style switch
             } // end of turn >= 3
             checkNewGame(ns, results)
+            if (turn === 0) playStyle = getStyle(ns) // checkNewGame started a game against a new opponent
         }
     }
 
@@ -365,6 +367,7 @@ export async function main(ns) {
             try { ns.go.resetBoardState(opponent2[Math.floor(Math.random() * opponent2.length)], 13) }
             catch { ns.go.resetBoardState(opponent[Math.floor(Math.random() * opponent.length)], 13) }
             turn = 0
+            currentValidMovesTurn = -1
             ns.clearLog()
         }
     }
@@ -518,8 +521,8 @@ export async function main(ns) {
 
         const checked = new Set
 
-        for (let x = 0; x < size - 1; x++)
-            for (let y = 0; y < size - 1; y++) {
+        for (let x = 0; x < size; x++)
+            for (let y = 0; y < size; y++) {
                 if (contested[x][y] === "X" || board[x][y] !== "O" || validLibMoves[x][y] !== 2 || checked.has(JSON.stringify([x, y]))) continue
                 //Is it the enemy, with 2 libs (we can kill) and we have not checked this spot and the chain is large enough
                 const chain = getChainValue(x, y, "O")
@@ -1078,7 +1081,7 @@ export async function main(ns) {
 
         if (x > 0 && y > 0 && board[x - 1][y - 1] === "O") surround += getChainValue(x - 1, y - 1, "O")
         if (x < size - 1 && y > 0 && board[x + 1][y - 1] === "O") surround += getChainValue(x + 1, y - 1, "O")
-        if (y < size - 1 && x > 0 && board[x - 1][y + 1] === "O") surround += getChainValue(x - 1, y - 1, "O")
+        if (y < size - 1 && x > 0 && board[x - 1][y + 1] === "O") surround += getChainValue(x - 1, y + 1, "O")
         if (y < size - 1 && x < size - 1 && board[x + 1][y + 1] === "O") surround += getChainValue(x + 1, y + 1, "O")
 
         return surround
@@ -1138,7 +1141,7 @@ export async function main(ns) {
                 (x > 0 && board[x - 1][y] === "O" && validLibMoves[x - 1][y] >= libsMin && validLibMoves[x - 1][y] <= libsMax) ||
                 (x < size - 1 && board[x + 1][y] === "O" && validLibMoves[x + 1][y] >= libsMin && validLibMoves[x + 1][y] <= libsMax) ||
                 (y > 0 && board[x][y - 1] === "O" && validLibMoves[x][y - 1] >= libsMin && validLibMoves[x][y - 1] <= libsMax) ||
-                (y < size - 1 && board[x][y + 1] === "O" && validLibMoves[x][y + 1] >= libsMin && validLibMoves <= libsMax)) ? true : false
+                (y < size - 1 && board[x][y + 1] === "O" && validLibMoves[x][y + 1] >= libsMin && validLibMoves[x][y + 1] <= libsMax)) ? true : false
             const surround = getSurroundLibs(x, y, "X")
             const freeSpace = getFreeSpace(x, y)
             if (freeSpace < minFreeSpace) continue
@@ -1186,7 +1189,7 @@ export async function main(ns) {
                 (x > 0 && board[x - 1][y] === "O" && validLibMoves[x - 1][y] >= libsMin && validLibMoves[x - 1][y] <= libsMax) ||
                 (x < size - 1 && board[x + 1][y] === "O" && validLibMoves[x + 1][y] >= libsMin && validLibMoves[x + 1][y] <= libsMax) ||
                 (y > 0 && board[x][y - 1] === "O" && validLibMoves[x][y - 1] >= libsMin && validLibMoves[x][y - 1] <= libsMax) ||
-                (y < size - 1 && board[x][y + 1] === "O" && validLibMoves[x][y + 1] >= libsMin && validLibMoves <= libsMax)) ? true : false
+                (y < size - 1 && board[x][y + 1] === "O" && validLibMoves[x][y + 1] >= libsMin && validLibMoves[x][y + 1] <= libsMax)) ? true : false
             const surround = getSurroundLibs(x, y, "X")
             const freeSpace = getFreeSpace(x, y)
             if (freeSpace < minFreeSpace) continue

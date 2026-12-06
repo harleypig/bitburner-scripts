@@ -369,12 +369,12 @@ export async function main(ns) {
             { name: "gangs.js", shouldRun: () => reqRam(64) && 2 in dictSourceFiles }, // Script to create manage our gang for us
             {
                 name: "work-for-factions.js", args: ['--fast-crimes-only', '--no-coding-contracts'],  // Singularity script to manage how we use our "focus" work.
-                shouldRun: () => 4 in dictSourceFiles && reqRam(256 / (2 ** dictSourceFiles[4]) && !studying) // Higher SF4 levels result in lower RAM requirements
+                shouldRun: () => 4 in dictSourceFiles && reqRam(256 / (2 ** dictSourceFiles[4])) && !studying // Higher SF4 levels result in lower RAM requirements
             },
             {
                 name: "bladeburner.js", // Script to manage bladeburner for us. Run automatically if not disabled and bladeburner API is available
                 shouldRun: () => !options['disable-script'].includes('bladeburner.js') && reqRam(64)
-                    && 7 in dictSourceFiles && bitNodeMults.BladeburnerRank != 0 // Don't run bladeburner in BN's where it can't rank up (currently just BN8)
+                    && (6 in dictSourceFiles || 7 in dictSourceFiles) && bitNodeMults.BladeburnerRank != 0 // Don't run bladeburner in BN's where it can't rank up (currently just BN8)
             },
         ];
         // Add any additional scripts to be run provided by --run-script arguments
@@ -1793,7 +1793,7 @@ export async function main(ns) {
             // Immediately map any new targets to the next largest available host.
             for (let target of targetsByExp)
                 if (!(target.name in jobHostMappings))
-                    jobHostMappings[target.name] = jobHosts.filter(h => !(h.name in Object.values(jobHostMappings)))[0];
+                    jobHostMappings[target.name] = jobHosts.filter(h => !Object.values(jobHostMappings).includes(h))[0];
             if (verbose) {
                 log(ns, `INFO: Hack XP targetting order: ${targetsByExp.map(h => `${h.name} (${formatNumber(h.getExpPerSecond())})`).join(',')}`);
                 log(ns, `INFO: Hack XP host (RAM) order: ${jobHosts.map(h => `${h.name} (${formatRam(h.totalRam())})`).join(',')}`);
@@ -1820,7 +1820,7 @@ export async function main(ns) {
             // By defaults we match the host with the highest ram to the target with the largest exp-potential
             // but in looping-mode, targets are "locked" to a host once started.
             let selectedTarget = targetsByExp[i];
-            let selectedHost = loopingMode ? jobHostMappings[i] : jobHosts[i];
+            let selectedHost = loopingMode ? jobHostMappings[selectedTarget.name] : jobHosts[i];
             // If we aren't already configured for singleServerMode, switch to single-server mode if running out of hosts with high ram
             singleServerMode = singleServerMode || (i >= (jobHosts.length - 1 - singleServerLimit) || jobHosts[i + 1].totalRam() < 1000);
             // We can disable singleServerMode if this is the last target, since we don't need to reserve room for other targets
@@ -1968,6 +1968,7 @@ export async function main(ns) {
                         `Tick: ${Math.round(msToCycleEnd)}ms on ${allocatedServer?.name ?? '(any server)'} targeting "${server.name}"`);
                     // The next loop (if any) we schedule needs to be offset by an additional +expTime
                     scheduleWeak += expTime;
+                    if (!success || !allowLoop) break; // Only a launched loop counts toward the 4, so retrying would spin forever
                 } while (loopingMode); // In looping mode, set up additional recovery loops
                 // Schedule 4 grow loops to fire after each hack/weaken
                 do {
@@ -1984,6 +1985,7 @@ export async function main(ns) {
                         `Tick: ${Math.round(msToCycleEnd)}ms on ${allocatedServer?.name ?? '(any server)'} targeting "${server.name}"`);
                     // The next loop (if any) we schedule needs to be offset by an additional +expTime
                     scheduleGrow += expTime;
+                    if (!success || !allowLoop) break; // Only a launched loop counts toward the 4, so retrying would spin forever
                 } while (loopingMode); // In looping mode, set up additional recovery loops
                 //log(ns, `XP Farm ${server.name} money available is ${formatMoney(server.getMoney())} and security is ` +
                 //    `${server.getSecurity().toPrecision(3)} of ${server.getMinSecurity().toPrecision(3)}`);
@@ -2066,16 +2068,17 @@ export async function main(ns) {
         }
         // If we killed a perpetually-looping process, we will need to spawn new ones, so we need to reset the loopsByServer cache.
         if (!loopingMode) return;
-        const strGrow = getTool("grow").name, strWeak = getTool("weak").name, strHack = getTool("hack").name;
+        // ps() reports filenames without the leading "/" our tool names carry
+        const [strGrow, strWeak, strHack] = ["grow", "weak", "hack"].map(t => getTool(t).name.replace(/^\//, ""));
         problematicProcesses.forEach(process => {
             // The "loop mode" flag is at index [6] hack and grow scripts
-            if (toolName == strGrow && 1 == (process.args.length > 6 ? process.args[6] : 0))
+            if (process.filename == strGrow && 1 == (process.args.length > 6 ? process.args[6] : 0))
                 loopsByServer_Grow[process.args[0]] -= 1;
-            else if (toolName == strWeak && 1 == (process.args.length > 6 ? process.args[6] : 0))
-                loopsByServer_Weaken[process.args[0]] -= 1;
-            // Weaken's "loop mode" arg is at index [5] TODO: This is annoying. Make args consistent
-            else if (toolName == strHack && 1 == (process.args.length > 5 ? process.args[5] : 0))
+            else if (process.filename == strHack && 1 == (process.args.length > 6 ? process.args[6] : 0))
                 loopsHackThreadsByServer[process.args[0]] -= process.threads;
+            // Weaken's "loop mode" arg is at index [5] TODO: This is annoying. Make args consistent
+            else if (process.filename == strWeak && 1 == (process.args.length > 5 ? process.args[5] : 0))
+                loopsByServer_Weaken[process.args[0]] -= 1;
         });
         loopsByServer_Grow
     }
@@ -2359,9 +2362,10 @@ export async function main(ns) {
     /** @param {NS} ns **/
     async function startup_withRetries(ns) {
         let startupAttempts = 0;
-        while (startupAttempts++ <= 5) {
+        while (startupAttempts++ < 5) {
             try {
                 await startup(ns);
+                return;
             } catch (err) {
                 if (startupAttempts == 5)
                     log(ns, `ERROR: daemon.js Keeps catching a fatal error during startup: ${getErrorInfo(err)}`, true, 'error');

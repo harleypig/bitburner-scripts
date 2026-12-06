@@ -60,9 +60,9 @@ export async function main(ns) {
         /** Helper function to detect if focus was stolen by (e.g.) faction|company work|studying|training and send that work to the background
          * @param {boolean} throwError (default true) If true, and we were doing focus work, throws an Error.
          *                  If false, it will log a warning, try to stop any focus work (up to `retries` times), then return true.
-         * @param {number} retries (default 0) Only applicable if `throwErrorIfNot` is false. Try this many times to stop focus work before throwing an error.
+         * @param {number} retries (default 0) Only applicable if `throwError` is false. Try this many times to stop focus work before throwing an error.
          * @param {boolean} [silent] (default false) Set to true to suppress the warning popup if throwError is false and something has focus.
-         * @returns {Promise<boolean>} false if focus was not stolen, true if it was and `throwErrorIfNot` is false. */
+         * @returns {Promise<boolean>} false if focus was not stolen, true if it was and `throwError` is false. */
         async function checkForStolenFocus(throwError = true, retries = 0, silent = false) {
             // See if we are on the "focus" (work/study/training) screen
             const btnUnfocus = await tryfindElement("//button[text()='Do something else simultaneously']");
@@ -307,8 +307,8 @@ export async function main(ns) {
                 }
 
                 // Step 4.5: Play blackjack until the game is over
+                let midGameRetries = 0;
                 while (winLoseTie == null) {
-                    let midGameRetries = 0;
                     try {
                         // Step 4.5.1: Get the current card count
                         const txtCount = await findRequiredElement("//p[contains(text(), 'Count:')]");
@@ -336,7 +336,7 @@ export async function main(ns) {
                         // Any other errors must be transient failures to pick up certain UI elements, so try again
                         const errMessage = `an unexpected error in the middle of a game of blackjack:\n${getErrorInfo(err)}`;
                         if (midGameRetries++ >= 5)  // Retry up to 5 times before giving up and crashing out.
-                            throw new Error(`After ${priorAttempts} attempts, casino.js continues to catch ${errMessage}`);
+                            throw new Error(`After ${midGameRetries} attempts, casino.js continues to catch ${errMessage}`);
                         tail(ns); // Since we're having difficulty, pop open a tail window so the user is aware and can monitor.
                         verbose = true; // Switch on verbose logs
                         log(ns, `WARNING: casino.js Caught (and suppressed) ${errMessage}\n` +
@@ -485,7 +485,7 @@ export async function main(ns) {
         // Find the onclick method on the button
         let fnOnClick = button[Object.keys(button)[1]].onClick; // This is voodoo to me. Apparently it's function on the first property of this button?
         if (!fnOnClick)
-            throw new Error(`Odd, we found the button we were looking for (${button.text()}), but couldn't find its onclick method!`)
+            throw new Error(`Odd, we found the button we were looking for (${button.textContent}), but couldn't find its onclick method!`)
         if (verbose) log(ns, `Clicking the button.`);
         // Click the button. The "secret" to this working is just to pass any object containing isTrusted:true
         await fnOnClick({ isTrusted: true });

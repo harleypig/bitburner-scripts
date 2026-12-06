@@ -318,7 +318,7 @@ async function optimizeGangCrime(ns, myGangInfo) {
 
     // Run "the algorithm"
     const start = Date.now(); // Time the algorithms
-    let bestTaskAssignments = null, bestWanted = 0;
+    let bestTaskAssignments = null, bestWanted = Infinity;
     let bestTotalGain = myGangInfo.wantedLevelGainRate > wantedGainTolerance ? 0 : // Forget our past achievements, we're gaining wanted levels too fast right now
         optStat == "respect" ? myGangInfo.respectGainRate : myGangInfo.moneyGainRate; // Must do better than the current gain rate if it's within our wanted threshold
     for (let shuffle = 0; shuffle < 100; shuffle++) { // We can discover more optimal results by greedy-optimizing gang members in a different order. Try a few.
@@ -359,7 +359,8 @@ async function optimizeGangCrime(ns, myGangInfo) {
             `Wanted: ${oldGangInfo.wantedLevelGainRate.toPrecision(3)} -> ${myGangInfo.wantedLevelGainRate.toPrecision(3)}, ` +
             `Rep: ${formatNumberShort(oldGangInfo.respectGainRate)} -> ${formatNumberShort(myGangInfo.respectGainRate)}, Money: ${formatMoney(oldGangInfo.moneyGainRate)} -> ${formatMoney(myGangInfo.moneyGainRate)}`);
         // Check that our calculations (which we stole from game source code) are about right
-        if ((Math.abs(myGangInfo.wantedLevelGainRate - optWanted) / optWanted > 0.01) || (Math.abs(myGangInfo.respectGainRate - optRespect) / optRespect > 0.01) || (Math.abs(myGangInfo.moneyGainRate - optMoney) / optMoney > 0.01))
+        const offByOver1Pct = (actual, calculated) => calculated != 0 && Math.abs(actual - calculated) / Math.abs(calculated) > 0.01; // Rates can be zero or negative
+        if (offByOver1Pct(myGangInfo.wantedLevelGainRate, optWanted) || offByOver1Pct(myGangInfo.respectGainRate, optRespect) || offByOver1Pct(myGangInfo.moneyGainRate, optMoney))
             log(ns, `WARNING: Calculated new rates would be Rep:${formatNumberShort(optRespect)} Wanted: ${optWanted.toPrecision(3)} Money: ${formatMoney(optMoney)}` +
                 `but they are Rep:${formatNumberShort(myGangInfo.respectGainRate)} Wanted: ${myGangInfo.wantedLevelGainRate.toPrecision(3)} Money: ${formatMoney(myGangInfo.moneyGainRate)}`, false, 'warning');
     } else

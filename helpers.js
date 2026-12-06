@@ -833,11 +833,11 @@ export function getConfiguration(ns, argsSchema) {
                 const override = parsedOverrides[key];
                 const matchIndex = overriddenSchema.findIndex(o => o[0] == key);
                 const match = matchIndex === -1 ? null : overriddenSchema[matchIndex];
-                const strDefaultValue = match[1] === undefined ? "undefined" : JSON.stringify(match[1], jsonReplacer);
-                const strFinalValue = override === undefined ? "undefined" : JSON.stringify(override, jsonReplacer);
                 if (!match)
                     throw new Error(`Unrecognized key "${key}" does not match any of this script's options: ` + JSON.stringify(argsSchema.map(a => a[0])));
-                else if (override === undefined)
+                const strDefaultValue = match[1] === undefined ? "undefined" : JSON.stringify(match[1], jsonReplacer);
+                const strFinalValue = override === undefined ? "undefined" : JSON.stringify(override, jsonReplacer);
+                if (override === undefined)
                     throw new Error(`The key "${key}" appeared in the config with no value. Some value must be provided. Try null?`);
                 else if (match && strDefaultValue != strFinalValue) {
                     log(ns, `INFO: Overriding "${key}" value: ${strDefaultValue}  ->  ${strFinalValue}`);

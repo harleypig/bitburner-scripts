@@ -222,7 +222,7 @@ export async function main(ns) {
                     let estEndOfCycleValue = numShares * purchasePrice * ((stk.absReturn() + 1) ** ticksBeforeCycleEnd - 1); // Expected difference in purchase price and value at next market cycle end
                     let owned = stk.ownedShares() > 0;
                     if (estEndOfCycleValue <= 2 * commission)
-                        log(ns, (owned ? '' : `We currently have ${formatNumberShort(stk.ownedShares(), 3, 1)} shares in ${stk.sym} valued at ${formatMoney(stk.positionValue())} ` +
+                        log(ns, (!owned ? '' : `We currently have ${formatNumberShort(stk.ownedShares(), 3, 1)} shares in ${stk.sym} valued at ${formatMoney(stk.positionValue())} ` +
                             `(${(100 * stk.positionValue() / maxHoldings).toFixed(1)}% of corpus, capped at ${(diversification * 100).toFixed(1)}% by --diversification).\n`) +
                             `Despite attractive ER of ${formatBP(stk.absReturn())}, ${owned ? 'more ' : ''}${stk.sym} was not bought. ` +
                             `\nBudget: ${formatMoney(budget)} can only buy ${numShares.toLocaleString('en')} ${owned ? 'more ' : ''}shares @ ${formatMoney(purchasePrice)}. ` +
@@ -335,8 +335,8 @@ async function refresh(ns, has4s, allStocks, myStocks) {
         stk.position = mock ? null : dictPositions[sym];
         stk.sharesLong = mock ? (stk.sharesLong || 0) : stk.position[0];
         stk.boughtPrice = mock ? (stk.boughtPrice || 0) : stk.position[1];
-        stk.sharesShort = mock ? (stk.shares_short || 0) : stk.position[2];
-        stk.boughtPriceShort = mock ? (stk.boughtPrice_short || 0) : stk.position[3];
+        stk.sharesShort = mock ? (stk.sharesShort || 0) : stk.position[2];
+        stk.boughtPriceShort = mock ? (stk.boughtPriceShort || 0) : stk.position[3];
         holdings += stk.positionValue();
         if (stk.owned()) myStocks.push(stk); else stk.ticksHeld = 0;
         if (ticked) // Increment ticksHeld, or reset it if we have no position in this stock or reversed our position last tick.
@@ -387,7 +387,7 @@ async function updateForecast(ns, allStocks, has4s) {
             detectedCycleTick = newPredictedCycleTick;
             // Don't adjust this in the future unless we see another day with as much or even more agreement (capped at 14, it seems sometimes our cycles get out of sync with
             // actual cycles and we need to reset our clock even after previously determining the cycle with great certainty.)
-            inversionAgreementThreshold = Math.max(14, inversionsDetected.length);
+            inversionAgreementThreshold = Math.min(14, inversionsDetected.length);
         }
     }
     // Act on any inversions (if trusted), compute the probability, and prepare the stock summary

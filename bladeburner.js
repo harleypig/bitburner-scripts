@@ -60,8 +60,8 @@ export async function main(ns) {
     ownedSourceFiles = await getActiveSourceFiles(ns);
     //if (!(6 in ownedSourceFiles) && resetInfo.currentNode != 7) // NOTE: Despite the SF6 description, it seems you don't need SF6
     //    return log(ns, "ERROR: You have not yet unlocked bladeburner outside of BNs 6 & 7 (need SF6)", true, 'error');
-    if (!(7 in ownedSourceFiles))
-        return log(ns, "ERROR: You have not yet unlocked the bladeburner API (need SF7 or to be in BN7)", true, 'error');
+    if (!(6 in ownedSourceFiles) && !(7 in ownedSourceFiles))
+        return log(ns, "ERROR: You have not yet unlocked the bladeburner API (need SF6 or SF7, or to be in BN6 or BN7)", true, 'error');
     if (resetInfo.currentNode == 8)
         return log(ns, "ERROR: Bladeburner is completely disabled in Bitnode 8 :`(\nHappy stonking", true, 'error');
     // Ensure we've joined bladeburners before proceeding further
@@ -187,10 +187,11 @@ async function mainLoop(ns) {
     // If the only operations left to us are "Raid" (reduces population by a %, which, counter-intuitively, is bad for us),
     // thrash the city with the lowest population (but still having some communities to enable Raid).
     if (getCount("Raid") > 0 && unreservedActions.every(c => getCount(c) == 0)) {
-        const raidableCities = cityNames.filter(c => communitiesByCity[c] > 0); // Cities with at least one community
         // Only allow Raid if we would not be raiding our highest-population city (need to maintain at least one)
         const [highestPopCity, _] = getMaxKeyValue(populationByCity, cityNames);
-        goingRaiding = raidableCities.length > 0 && (raidableCities[0] != highestPopCity || options['allow-raiding-highest-pop-city']);
+        const raidableCities = cityNames.filter(c => communitiesByCity[c] > 0 && // Cities with at least one community
+            (c != highestPopCity || options['allow-raiding-highest-pop-city']));
+        goingRaiding = raidableCities.length > 0;
         if (goingRaiding) { // Select the raid-able city with the smallest population
             [goToCity, population] = getMinKeyValue(populationByCity, raidableCities);
             travelReason = `Lowest population (${formatNumberShort(population)}) city with communities (${communitiesByCity[goToCity]}) to use up ${getCount("Raid")} Raid operations`;
@@ -319,7 +320,10 @@ async function mainLoop(ns) {
     // Detect our current action (API returns an object like { "type":"Operations", "name":"Investigation" })
     const currentAction = await getBBInfo(ns, `getCurrentAction()`);
     // Special case: If the user has manually kicked off the last BlackOps, don't interrupt it, let it be our last task
-    if (currentAction?.name == remainingBlackOpsNames[remainingBlackOpsNames - 1]) lastAssignedTask = currentAction;
+    if (currentAction && currentAction.name == remainingBlackOpsNames[remainingBlackOpsNames.length - 1]) {
+        lastAssignedTask = currentAction.name;
+        return;
+    }
     // Warn the user if it looks like a task was interrupted by something else (user activity or bladeburner automation). Ignore if our last assigned task has run out of actions.
     if (lastAssignedTask && lastAssignedTask != currentAction?.name && getCount(lastAssignedTask) > 0) {
         log(ns, `WARNING: The last task this script assigned was "${lastAssignedTask}", but you're now doing "${currentAction?.name || '(nothing)'}". ` +
