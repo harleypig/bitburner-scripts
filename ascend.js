@@ -177,7 +177,7 @@ export async function main(ns) {
     const factionInvites = ns.singularity.checkFactionInvitations()
     if (factionInvites.length > 0)
         factionInvites.forEach(factionName => ns.singularity.joinFaction(factionName));
-    if (ns.singularity.exportGameBonus())
+    if (ns.singularity.hasExportGameBonus())
         ns.singularity.exportGame();
     // TODO: No way to close the pop-up save dialog, which is a deal-breaker for me.
     */

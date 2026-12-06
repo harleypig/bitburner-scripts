@@ -276,6 +276,7 @@ export async function main(ns) {
         allHostNames = [], _allServers = [], homeServer = null;
         resetServerSortCache();
         ownedCracks = [];
+        hasTorRouter = false;
         psCache = {};
         // XpMode Related Caches
         singleServerLimit = 0, lastCycleTotalRam = 0; // Cache of total ram on the server to check whether we should attempt to lift the above restriction.
@@ -389,7 +390,7 @@ export async function main(ns) {
         // Note: Periodic script are generally run every 30 seconds, but intervals are spaced out to ensure they aren't all bursting into temporary RAM at the same time.
         periodicScripts = [
             // Buy tor as soon as we can if we haven't already, and all the port crackers
-            { interval: 25000, name: "/Tasks/tor-manager.js", shouldRun: () => 4 in dictSourceFiles && !allHostNames.includes("darkweb") },
+            { interval: 25000, name: "/Tasks/tor-manager.js", shouldRun: () => 4 in dictSourceFiles && !hasTorRouter },
             { interval: 26000, name: "/Tasks/program-manager.js", shouldRun: () => 4 in dictSourceFiles && ownedCracks.length != 5 },
             { interval: 27000, name: "/Tasks/contractor.js", minRamReq: 14.2 }, // Periodically look for coding contracts that need solving
             // Buy every hacknet upgrade with up to 4h payoff if it is less than 10% of our current money or 8h if it is less than 1% of our current money.
@@ -2332,12 +2333,17 @@ export async function main(ns) {
 
     const crackNames = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
     let ownedCracks = [];
+    let hasTorRouter = false;
 
     /** Determine which port crackers we own
      * @param {NS} ns */
     async function updatePortCrackers(ns) {
         const owned = await filesExist(ns, crackNames);
         ownedCracks = crackNames.filter((s, i) => owned[i]);
+        // ns.scan no longer lists "darkweb" (a darknet server since 3.0.0), so ask
+        // the game directly. Only needed with SF4, and only until Tor is bought.
+        if (!hasTorRouter && 4 in dictSourceFiles)
+            hasTorRouter = await getNsDataThroughFile(ns, 'ns.hasTorRouter()');
     }
 
     // script entry point
