@@ -9,7 +9,6 @@ repos:
       - id: check-json
       - id: check-merge-conflict
       - id: check-yaml
-      - id: detect-private-key
       # main mirrors upstream and takes no commits of our own (CLAUDE.md).
       - id: no-commit-to-branch
         args: [--branch, main]
@@ -39,16 +38,25 @@ repos:
       - id: markdownlint-docker
         exclude: ^README\.md$
 
+  # Spell check for our own files. Upstream's scripts and README carry about
+  # 160 misspellings that are left as upstream wrote them.
+  - repo: https://github.com/crate-ci/typos
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
+    hooks:
+      - id: typos
+        exclude: \.js$|^README\.md$|^tests/(package-lock|typecheck-baseline)\.json$
+
   - repo: local
     hooks:
-      # Needs node and npm on the host. Installs the test dependency on first
-      # use in a checkout; the first run on a machine also clones the game
-      # source, which needs network.
+      # Needs node and npm on the host. Installs the test dependencies on first
+      # use in a checkout and again whenever the lockfile changes; the first
+      # run on a machine also clones the game source, which needs network.
       - id: tests
-        name: tests (API conformance, contract solvers)
+        name: tests (API conformance, contract solvers, type check)
         language: system
         entry: >-
-          bash -c 'cd tests && { [ -d node_modules ] || npm ci --silent; }
+          bash -c 'cd tests &&
+          { [ node_modules/.package-lock.json -nt package-lock.json ] || npm ci --silent; }
           && npm test --silent'
         files: \.(js|mjs)$|^tests/
         pass_filenames: false

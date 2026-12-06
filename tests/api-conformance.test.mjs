@@ -1,12 +1,13 @@
 // Every `ns.*` reference in the scripts must exist, undeprecated, in the API
 // of the targeted game version.
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { test } from 'node:test';
 
 import { checkText, parseDefinitions } from './lib/api-check.mjs';
 import { GAME_TAG, gameSourceDir, repoDir } from './lib/game-source.mjs';
+import { scriptFiles } from './lib/scripts.mjs';
 
 // References that are knowingly absent from the targeted API. Each entry is
 // checked to still occur, so the list cannot outlive what it excuses.
@@ -18,18 +19,6 @@ const allowed = new Map([
 const definitions = readFileSync(join(gameSourceDir(), 'src', 'ScriptEditor', 'NetscriptDefinitions.d.ts'), 'utf8');
 
 const types = parseDefinitions(definitions);
-
-/** Every script in the repo, found by walking it so a new file is covered. */
-function scriptFiles(dir = repoDir) {
-    return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
-        const path = join(dir, entry.name);
-
-        if (entry.isDirectory())
-            return entry.name.startsWith('.') || path === join(repoDir, 'tests') ? [] : scriptFiles(path);
-
-        return entry.name.endsWith('.js') ? [path] : [];
-    });
-}
 
 test('the definitions were parsed into something worth checking against', () => {
     const ns = types.get('NS');

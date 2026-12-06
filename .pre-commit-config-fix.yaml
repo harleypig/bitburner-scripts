@@ -2,9 +2,10 @@
 #   pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
 # Same revs as .pre-commit-config.yaml; bump both files together.
 #
-# Prefer --files over --all-files: most scripts here come from upstream, and
-# rewriting their whitespace wholesale makes every later upstream pull
-# conflict.
+# Limited to our own files by the top-level "files" below. Everything else
+# here comes from upstream and is never rewritten, not even its whitespace:
+# any such change makes later upstream pulls conflict.
+files: ^(tests/|CLAUDE\.md$|biome\.json$|\.markdownlint\.json$|\.pre-commit-config(-fix)?\.yaml$)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
@@ -13,8 +14,7 @@ repos:
       - id: fix-byte-order-marker
       - id: trailing-whitespace
 
-  # Formats and applies safe lint fixes. biome.json turns the formatter off
-  # for upstream scripts (*.js), so those only ever get lint fixes.
+  # Formats and applies safe lint fixes.
   - repo: local
     hooks:
       - id: biome
@@ -32,3 +32,10 @@ repos:
     hooks:
       - id: markdownlint-fix-docker
         exclude: ^README\.md$
+
+  - repo: https://github.com/crate-ci/typos
+    rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
+    hooks:
+      - id: typos
+        args: [--write-changes]
+        exclude: \.js$|^README\.md$|^tests/(package-lock|typecheck-baseline)\.json$
