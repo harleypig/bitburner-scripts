@@ -1,6 +1,6 @@
 # Fix mode: run by hand, never installed as a git hook.
 #   pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
-# Same rev as .pre-commit-config.yaml; bump both files together.
+# Same revs as .pre-commit-config.yaml; bump both files together.
 #
 # Prefer --files over --all-files: most scripts here come from upstream, and
 # rewriting their whitespace wholesale makes every later upstream pull
@@ -12,3 +12,23 @@ repos:
       - id: end-of-file-fixer
       - id: fix-byte-order-marker
       - id: trailing-whitespace
+
+  # Formats and applies safe lint fixes. biome.json turns the formatter off
+  # for upstream scripts (*.js), so those only ever get lint fixes.
+  - repo: local
+    hooks:
+      - id: biome
+        name: biome (format, safe lint fixes)
+        language: docker_image
+        entry: >-
+          --network=none
+          ghcr.io/biomejs/biome:2.6.10@sha256:c80979f52821ead44985db66b9d5ccdabf6336e6cff29193aad1d72f63fb1872
+          check --write --colors=off --files-ignore-unknown=true --no-errors-on-unmatched
+        files: \.(js|mjs|json)$
+        require_serial: true
+
+  - repo: https://github.com/igorshubovych/markdownlint-cli
+    rev: bf6d1792b8bc7f6cc93f10cc27735a4cb0c38e47 # frozen: v0.50.1
+    hooks:
+      - id: markdownlint-fix-docker
+        exclude: ^README\.md$

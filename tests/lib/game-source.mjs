@@ -24,8 +24,7 @@ const cacheDir = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), '
 export function gameSourceDir() {
     const target = join(cacheDir, `bitburner-src-${GAME_TAG}`);
 
-    if (existsSync(join(target, 'src', 'ScriptEditor', 'NetscriptDefinitions.d.ts')))
-        return target;
+    if (existsSync(join(target, 'src', 'ScriptEditor', 'NetscriptDefinitions.d.ts'))) return target;
 
     mkdirSync(cacheDir, { recursive: true });
 
@@ -35,18 +34,29 @@ export function gameSourceDir() {
 
     rmSync(scratch, { recursive: true, force: true });
 
-    execFileSync('git', [
-        '-c', 'advice.detachedHead=false',
-        'clone', '--quiet', '--depth', '1', '--branch', GAME_TAG, GAME_REPO, scratch,
-    ], { stdio: ['ignore', 'ignore', 'inherit'] });
+    execFileSync(
+        'git',
+        [
+            '-c',
+            'advice.detachedHead=false',
+            'clone',
+            '--quiet',
+            '--depth',
+            '1',
+            '--branch',
+            GAME_TAG,
+            GAME_REPO,
+            scratch,
+        ],
+        { stdio: ['ignore', 'ignore', 'inherit'] },
+    );
 
     try {
         renameSync(scratch, target);
     } catch (error) {
         rmSync(scratch, { recursive: true, force: true });
 
-        if (!existsSync(target))
-            throw error;
+        if (!existsSync(target)) throw error;
     }
 
     return target;

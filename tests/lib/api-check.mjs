@@ -19,7 +19,7 @@ export function parseDefinitions(definitions) {
     // A member is a 2-space-indented name; deeper indentation is a nested type
     // literal. The doc comment group must not run past its own closing marker,
     // or one comment could swallow the members between it and a later one.
-    const member = /((?:^  \/\*\*(?:(?!\*\/)[\s\S])*\*\/\n)?)^  (?:readonly )?(\w+)\??(?:: (\w+);|\s*[(:<])/gm;
+    const member = /((?:^ {2}\/\*\*(?:(?!\*\/)[\s\S])*\*\/\n)?)^ {2}(?:readonly )?(\w+)\??(?:: (\w+);|\s*[(:<])/gm;
 
     for (const [, interfaceName, typeName, body] of definitions.matchAll(block)) {
         const members = new Map();
@@ -62,13 +62,11 @@ export function checkText(text, types) {
                     break;
                 }
 
-                if (found.deprecated)
-                    problems.push({ line: index + 1, reference, kind: 'deprecated' });
+                if (found.deprecated) problems.push({ line: index + 1, reference, kind: 'deprecated' });
 
                 owner = types.get(found.type);
 
-                if (!owner)
-                    break;
+                if (!owner) break;
             }
         }
     });

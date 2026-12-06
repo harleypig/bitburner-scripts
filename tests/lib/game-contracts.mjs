@@ -1,8 +1,9 @@
 // Loads the game's own coding-contract definitions (generators and answer
 // checkers) from its TypeScript source, so solver tests are judged by the
 // game's code rather than by a copy of it.
-import { build } from 'esbuild';
+
 import { join } from 'node:path';
+import { build } from 'esbuild';
 
 import { gameSourceDir } from './game-source.mjs';
 

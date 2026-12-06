@@ -18,7 +18,7 @@ const gameTypes = Object.values(CodingContractName);
 
 /** The same lookup and data handling as findAnswer in the solver script. */
 function solve(type, dataJson) {
-    const entry = codingContractTypesMetadata.find(metadata => metadata.name === type);
+    const entry = codingContractTypesMetadata.find((metadata) => metadata.name === type);
 
     return entry ? entry.solver(JSON.parse(dataJson, jsonReviver)) : null;
 }
@@ -31,8 +31,7 @@ function solve(type, dataJson) {
 function gameAccepts(type, state, answer) {
     const definition = CodingContractTypes[type];
 
-    if (typeof answer === 'string')
-        answer = definition.convertAnswer(answer);
+    if (typeof answer === 'string') answer = definition.convertAnswer(answer);
 
     return definition.validateAnswer(answer) && definition.solver(state, answer);
 }
@@ -40,15 +39,22 @@ function gameAccepts(type, state, answer) {
 test(`the game source defines the contract types of Bitburner ${GAME_TAG}`, () => {
     assert.ok(gameTypes.length >= 30, `expected at least 30 contract types, found ${gameTypes.length}`);
 
-    for (const type of gameTypes)
-        assert.equal(typeof CodingContractTypes[type]?.generate, 'function', type);
+    for (const type of gameTypes) assert.equal(typeof CodingContractTypes[type]?.generate, 'function', type);
 });
 
 test('every contract type in the game has a solver', () => {
-    const ours = codingContractTypesMetadata.map(metadata => metadata.name);
+    const ours = codingContractTypesMetadata.map((metadata) => metadata.name);
 
-    assert.deepEqual(gameTypes.filter(type => !ours.includes(type)), [], 'game contract types with no solver');
-    assert.deepEqual(ours.filter(type => !gameTypes.includes(type)), [], 'solvers for types the game does not have');
+    assert.deepEqual(
+        gameTypes.filter((type) => !ours.includes(type)),
+        [],
+        'game contract types with no solver',
+    );
+    assert.deepEqual(
+        ours.filter((type) => !gameTypes.includes(type)),
+        [],
+        'solvers for types the game does not have',
+    );
 });
 
 test('the game rejects a wrong answer', () => {
@@ -72,8 +78,10 @@ for (const type of gameTypes) {
             const dataJson = JSON.stringify(data, jsonReplacer);
             const answer = solve(type, dataJson);
 
-            assert.ok(gameAccepts(type, state, answer),
-                `the game rejected the answer ${JSON.stringify(answer, jsonReplacer)} for data ${dataJson}`);
+            assert.ok(
+                gameAccepts(type, state, answer),
+                `the game rejected the answer ${JSON.stringify(answer, jsonReplacer)} for data ${dataJson}`,
+            );
         }
     });
 }

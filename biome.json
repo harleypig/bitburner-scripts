@@ -1,0 +1,68 @@
+{
+    "$schema": "https://biomejs.dev/schemas/2.6.10/schema.json",
+    "vcs": { "enabled": true, "clientKind": "git", "useIgnoreFile": true },
+    "files": { "includes": ["**/*.js", "**/*.mjs", "**/*.json"] },
+    "formatter": { "indentStyle": "space", "indentWidth": 4, "lineWidth": 120 },
+    "javascript": { "formatter": { "quoteStyle": "single" } },
+    "linter": {
+        "rules": {
+            "preset": "recommended",
+            "correctness": { "noUndeclaredVariables": "error" }
+        }
+    },
+    "overrides": [
+        {
+            "includes": ["**/package.json"],
+            "formatter": { "indentWidth": 2 }
+        },
+        {
+            "includes": ["**/*.js"],
+            "formatter": { "enabled": false },
+            "assist": { "enabled": false },
+            "linter": {
+                "rules": {
+                    "correctness": {
+                        "noConstantCondition": "warn",
+                        "noInnerDeclarations": "warn",
+                        "noInvalidUseBeforeDeclaration": "warn",
+                        "noSelfAssign": "warn",
+                        "noUndeclaredVariables": "warn",
+                        "noUnreachable": "warn",
+                        "noUnusedFunctionParameters": "off",
+                        "noUnusedVariables": "warn",
+                        "useParseIntRadix": "off"
+                    },
+                    "suspicious": {
+                        "noAssignInExpressions": "off",
+                        "noDoubleEquals": "off",
+                        "noGlobalIsFinite": "off",
+                        "noGlobalIsNan": "off",
+                        "noRedeclare": "warn",
+                        "noSelfCompare": "warn",
+                        "noUselessEscapeInString": "off",
+                        "useIterableCallbackReturn": "off"
+                    },
+                    "complexity": {
+                        "noCommaOperator": "off",
+                        "noUselessContinue": "off",
+                        "noUselessTernary": "off",
+                        "noUselessUndefinedInitialization": "off",
+                        "useArrowFunction": "off",
+                        "useDateNow": "off",
+                        "useFlatMap": "off",
+                        "useLiteralKeys": "off",
+                        "useMathMinMax": "off",
+                        "useOptionalChain": "off"
+                    },
+                    "performance": { "useDomNodeTextContent": "off" },
+                    "security": { "noGlobalEval": "off" },
+                    "style": {
+                        "useConst": "off",
+                        "useExponentiationOperator": "off",
+                        "useTemplate": "off"
+                    }
+                }
+            }
+        }
+    ]
+}
