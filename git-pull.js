@@ -1,4 +1,5 @@
 let options;
+/** @type {[string, string | string[]][]} */
 const argsSchema = [
     ['github', 'alainbryden'],
     ['repository', 'bitburner-scripts'],

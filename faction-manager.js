@@ -25,7 +25,7 @@ let favorToDonate = 0; // Based on the current BitNode Multipliers, the favour r
 // Various globals because this script does not do modularity well. Assigned values are all ignored, just used to get type hints
 let playerData = (/**@returns{Player}*/() => null)(), bitNode = 0, gangFaction = "";
 let numAugsAwaitingInstall = 0, nfLevelPurchased = 0, startingPlayerMoney = 0, stockValue = 0; // If the player holds stocks, their liquidation value will be determined
-let factionNames = [""], joinedFactions = [""], desiredAugs = [""], desiredStatsFilters = [""], purchaseFactionDonations = [];
+let factionNames = [""], joinedFactions = [""], desiredAugs = [""], desiredStatsFilters = [""], purchaseFactionDonations = (/**@returns {{[factionName: string]: number}}*/() => ({}))();
 let ownedAugmentations = [""], simulatedOwnedAugmentations = [""], allAugStats = [""], priorityAugs = [""];
 let effectiveSourceFiles = (/**@returns {{[bitNode: number]: number}}*/() => ({}))();
 let factionData = (/**@returns {{[factionName: string]: FactionData}}*/() => ({}))();
@@ -36,6 +36,7 @@ let printToTerminal, ignorePlayerData;
 let _ns; // Used to avoid passing ns to functions that don't need it except for some logs.
 
 let options = null; // A copy of the options used at construction time
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [ // The set of all command line arguments
     ['all', false], // Display all factions (spoilers), not just accessible factions
     ['a', false], // Flag-style alias for --all.
@@ -103,9 +104,9 @@ export async function main(ns) {
 
     // Ensure all globals are reset before we proceed with the script, in case we've done things out of order
     augCountMult = favorToDonate = playerData = gangFaction = nfLevelPurchased = startingPlayerMoney = stockValue = null;
-    factionNames = [], joinedFactions = [], desiredAugs = [], desiredStatsFilters = [], purchaseFactionDonations = [];
+    factionNames = [], joinedFactions = [], desiredAugs = [], desiredStatsFilters = [], purchaseFactionDonations = {};
     ownedAugmentations = [], simulatedOwnedAugmentations = [], effectiveSourceFiles = {}, allAugStats = [], priorityAugs = [], purchaseableAugs = [];
-    factionData = {}, augmentationData = {}, bitNodeMults = {};
+    factionData = {}, augmentationData = {}, bitNodeMults = /** @type {BitNodeMultipliers} */ ({}); // Placeholder until tryGetBitNodeMultipliers fills it in
 
     printToTerminal = (options.v || options.verbose === true || options.verbose === null) && !options['join-only'];
     ignorePlayerData = options.i || options['ignore-player-data'];
@@ -256,7 +257,7 @@ async function getPlayerInfo(ns) {
 }
 
 /** @param {NS} ns
- *  @returns {Promise<GangGenInfo|boolean>} Gang information, if we're in a gang, or False */
+ *  @returns {Promise<GangGenInfo|false>} Gang information, if we're in a gang, or False */
 async function getGangInfo(ns) {
     return await getNsDataThroughFile(ns, 'ns.gang.inGang() ? ns.gang.getGangInformation() : false', '/Temp/gang-stats.txt')
 }
@@ -367,7 +368,7 @@ class FactionData {
     /** @returns {Map<string, AugmentationData>}  */
     totalUnownedMults() {
         return this.unownedAugmentations().map(augName => augmentationData[augName])
-            .reduce((arr, aug) => Object.keys(aug.stats).forEach(stat => arr[stat] = ((arr[stat] || 1) * aug.stats[stat])) || arr, new Map);
+            .reduce((arr, aug) => { Object.keys(aug.stats).forEach(stat => arr[stat] = ((arr[stat] || 1) * aug.stats[stat])); return arr; }, new Map);
     }
 }
 
@@ -427,7 +428,7 @@ class AugmentationData {
     /** @param {string} aug The augmentation name
      * @param {number} reputationRequirement The required reputation to unlock this augmentation (it's the same for all factions that carry it)
      * @param {number} price The cost (money) of this augmentation
-     * @param {Multipliers} augmentationStats The stats granted if this augmentation is installed.
+     * @param {Partial<Multipliers>} augmentationStats The stats granted if this augmentation is installed.
      * @param {string[]} augmentationPrereqs The names of all augmentations which must be installed before this one. **/
     constructor(aug, reputationRequirement, price, augmentationStats, augmentationPrereqs) {
         this.name = aug;
@@ -435,7 +436,7 @@ class AugmentationData {
         this.owned = simulatedOwnedAugmentations.includes(aug);
         this.reputation = reputationRequirement;
         this.price = price;
-        /** The stats for this augmentation, except that all properties with a value of 1.0 have been stripped out. @type {Multipliers} */
+        /** The stats for this augmentation, except that all properties with a value of 1.0 have been stripped out. @type {Partial<Multipliers>} */
         this.stats = Object.fromEntries(Object.entries(augmentationStats).filter(([k, v]) => v != 1));
         this.prereqs = augmentationPrereqs || [];
         this.desired = desiredAugs.includes(aug) || // Mark as "desired" augs explicitly requested, or those with stats in the 'stat-desired' command line options
@@ -482,7 +483,7 @@ class AugmentationData {
         const statKeys = Object.keys(this.stats);
         const statsString = `Stats:${statKeys.length.toFixed(0).padStart(2)}` + (statKeys.length == 0 ? '' : (` { ` +
             // Display a summary of stats (capped at a maximum length). Prioritize showing desired stats, then those with the largest mult
-            statKeys.sort((a, b) => (isStatDesired(b) - isStatDesired(a)) || (this.stats[b] - this.stats[a]))
+            statKeys.sort((a, b) => (Number(isStatDesired(b)) - Number(isStatDesired(a))) || (this.stats[b] - this.stats[a]))
                 .map(prop => shorten(prop) + ': ' + Math.round((this.stats[prop] + Number.EPSILON) * 100) / 100).join(', ') + ` }`));
         const factionName = this.getFromJoined() || this.getFromAny;
         const fCreep = Math.max(0, factionName.length - factionColWidth);
@@ -543,9 +544,9 @@ async function joinFactions(ns, forceJoinFactions) {
 let getCostOfReputation = (rep) => Math.ceil(1e6 * rep / playerData.mults.faction_rep / bitNodeMults.FactionWorkRepGain);
 /** Compute how much money must be donated to the faction to attain the specified reputation amount with this faction. Takes into account the current faction rep.
  * @param {number} rep_needed @param {FactionData|string} factionOrFactionName */
-let getReqDonationForRep = (rep_needed, factionOrFactionName) => getCostOfReputation(Math.max(0, rep_needed - (factionOrFactionName.name ? factionOrFactionName : factionData[factionOrFactionName]).reputation));
+let getReqDonationForRep = (rep_needed, factionOrFactionName) => getCostOfReputation(Math.max(0, rep_needed - (typeof factionOrFactionName === 'string' ? factionData[factionOrFactionName] : factionOrFactionName).reputation));
 /** Compute how much money must be donated to the faction to afford an augmentation. Faction can be either a faction object, or faction name
- * @param {AugmentationData} aug @param {FactionData|string} factionOrFactionName */
+ * @param {AugmentationData} aug @param {FactionData|string} [factionOrFactionName] */
 let getReqDonationForAug = (aug, factionOrFactionName) => getReqDonationForRep(aug.reputation, factionOrFactionName || aug.getFromJoined());
 /** @param {AugmentationData[]} augPurchaseOrder The augmentations we wish to purchase in order of purchase.
  * @returns The total cost of purchasing all these augmentations in the specified order */
@@ -577,6 +578,7 @@ function sortAugs(ns, augs = []) {
     // TODO: Logic below is **almost** working, except that the "batch detection" is flawed - it does not detect when multiple separate
     //       "trees" of dependencies with a common root are side-by-side (e.g. "Embedded Netburner Module" tree). Until fixed, we cannot bubble.
     return augs;
+    /*
     // Since we are no longer most-expensive to least-expensive, the "ideal purchase order" is more complicated.
     // So now see if moving each chunk of prereqs down a slot reduces the overall price.
     let initialCost = getTotalCost(augs);
@@ -604,6 +606,7 @@ function sortAugs(ns, augs = []) {
     let finalCost = getTotalCost(augs);
     if (totalMoves > 0) log(ns, `Cost reduced by ${formatMoney(initialCost - finalCost)} (from ${formatMoney(initialCost)} to ${formatMoney(finalCost)}) by bubbling ${totalMoves} augs up above batches of dependencies.`);
     return augs;
+    */
 }
 
 /** @param {NS} ns
@@ -865,13 +868,12 @@ async function managePurchaseableAugs(ns, outputRows, accessibleAugs) {
 };
 
 /** Find out the optimal set of factions and rep-donations required to access them
- * @param {NS} ns
  * @param {AugmentationData[]} augmentations
  * @returns {{[factionName: string]: number}} The amount of reputation we need to donate to each faction to purchase the specified augmentations. */
 function computeAugsRepReqDonationByFaction(augmentations) {
     const repCostByFaction = (/**@returns {{[factionName: string]: number}}*/() => ({}))();
     for (const aug of augmentations) {
-        if (!(aug instanceof AugmentationData)) throw new Error("Wrong type: " + aug.constructor.name + JSON.stringify(aug));
+        if (!(aug instanceof AugmentationData)) throw new Error("Wrong type: " + /** @type {Object} */ (aug).constructor.name + JSON.stringify(aug)); // Cast: a runtime guard the types call unreachable
         let faction = factionData[aug.getFromJoined() || aug.getFromAny];
         if (!faction.donationsUnlocked) continue; // getFromJoined() already ensures that we don't resort to faction requiring donations unless we must (and can)
         let reqDonation = getReqDonationForAug(aug, faction);

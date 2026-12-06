@@ -14,7 +14,7 @@ export async function main(ns) {
             continue;
 
         // skip if not running anything
-        if (ns.ps(server) === 0)
+        if (ns.ps(server).length === 0)
             continue;
 
         // kill all scripts

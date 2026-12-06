@@ -16,6 +16,7 @@ let pctReservedMoney;
 let budget;
 
 let options;
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['c', false], // Set to true to run continuously
     ['run-continuously', false], // Long-form alias for above flag

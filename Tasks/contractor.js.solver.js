@@ -21,7 +21,7 @@ export async function main(ns) {
     heartbeat = performance.now();
 
     try {
-        let contractsDb = JSON.parse(ns.args[0]);
+        let contractsDb = JSON.parse(/** @type {string} */ (ns.args[0])); // Cast: contractor.js passes a JSON string
         const fContents = ns.read(fUnsolvedContracts);
         const notified = fContents ? JSON.parse(fContents) : [];
 
@@ -39,9 +39,9 @@ export async function main(ns) {
             const answer = findAnswer(contractInfo)
             let notice = null;
             if (answer != null) {
-                let solvingResult = false;
+                let solvingResult = "";
                 try {
-                    solvingResult = ns.codingcontract.attempt(answer, contractInfo.contract, contractInfo.hostname, { returnReward: true })
+                    solvingResult = ns.codingcontract.attempt(answer, contractInfo.contract, contractInfo.hostname)
                     if (solvingResult) {
                         if (!quietSolve) {
                             const message = `Solved ${contractInfo.contract} on ${contractInfo.hostname} (${contractInfo.type}). Reward: ${solvingResult}`;

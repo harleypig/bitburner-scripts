@@ -8,6 +8,7 @@ import {
 const chargeScript = "/Temp/stanek.js.charge.js";
 let awakeningRep = 1E6, serenityRep = 100E6; // Base reputation cost - can be scaled by bitnode multipliers
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['reserved-ram', 32], // Don't use this RAM
     ['reserved-ram-ideal', 64], // Leave this amount of RAM free if it represents less than 5% of available RAM
@@ -171,7 +172,7 @@ async function getFragmentsToCharge(ns) {
 
 /** Try to charge all the specified fragments using available ram
  * @param {NS} ns
- * @returns {Promise<bool>} whether all fragments were charged successfully **/
+ * @returns {Promise<boolean>} whether all fragments were charged successfully **/
 async function tryChargeAllFragments(ns, fragmentsToCharge) {
     // Charge each fragment one at a time
     for (const fragment of fragmentsToCharge) {

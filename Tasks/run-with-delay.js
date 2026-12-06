@@ -4,8 +4,8 @@
  * and you have the option to *not* shut down the current script, but instead continue execution.
  **/
 export async function main(ns) {
-    var scriptpath = ns.args[0]; // Name of script to run is arg 0
-    var delay = ns.args[1]; // Delay time is arg 1
+    var scriptpath = /** @type {string} */ (ns.args[0]); // Name of script to run is arg 0 (cast: always a path)
+    var delay = /** @type {number} */ (ns.args[1]); // Delay time is arg 1 (cast: callers pass milliseconds)
     // Any additional args are forwarded to the script being run
     var forwardedArgs = ns.args.length > 2 ? ns.args.slice(2) : [];
     await ns.sleep(delay || 100);

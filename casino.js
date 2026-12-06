@@ -3,6 +3,7 @@ import {
     runCommand, getNsDataThroughFile, formatMoney, getErrorInfo, tail
 } from './helpers.js'
 
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['save-sleep-time', 10], // Time to sleep in milliseconds before and after saving. If you are having trouble with your automatic saves not "taking effect" try increasing this.
     ['click-sleep-time', 5], // Time to sleep in milliseconds before and after clicking any button (or setting text). Increase if clicks don't appear to be "taking effect".
@@ -60,7 +61,7 @@ export async function main(ns) {
          * @param {boolean} throwError (default true) If true, and we were doing focus work, throws an Error.
          *                  If false, it will log a warning, try to stop any focus work (up to `retries` times), then return true.
          * @param {number} retries (default 0) Only applicable if `throwErrorIfNot` is false. Try this many times to stop focus work before throwing an error.
-         * @param {silent} (default false) Set to true to suppress the warning popup if throwError is false and something has focus.
+         * @param {boolean} [silent] (default false) Set to true to suppress the warning popup if throwError is false and something has focus.
          * @returns {Promise<boolean>} false if focus was not stolen, true if it was and `throwErrorIfNot` is false. */
         async function checkForStolenFocus(throwError = true, retries = 0, silent = false) {
             // See if we are on the "focus" (work/study/training) screen
@@ -70,7 +71,7 @@ export async function main(ns) {
             if (throwError) // If we weren't instructed to stop whatever took focus, raise an error
                 throw new Error(baseMessage + `\nPlease ensure no other scripts are running and try again.`);
             // Otherwise, log a warning, and return true (focus was stolen)
-            log(ns, (silent ? `INFO` : `WARNING`) + `: ${baseMessage}\nTrying to un-focus it so we can keep going...`, false, (silent ? undefined : `WARNING`));
+            log(ns, (silent ? `INFO` : `WARNING`) + `: ${baseMessage}\nTrying to un-focus it so we can keep going...`, false, (silent ? undefined : `warning`));
             await click(btnUnfocus); // Click the button that should let us take back focus and return to the casino
             // Now we should confirm that we're no longer doing focus work (that the click above worked) by recursing.
             retries--; // Decrement "retries" each time we discover we're still on the focus screen.
@@ -81,7 +82,7 @@ export async function main(ns) {
          * If not, checks explicitly if focus was stolen by (e.g.) faction|company work|studying|training and sends that work to the background
          * @param {boolean} throwError (default true) If true, and we are no longer on the casino page, throws an Error.
          *                  If false, it will log a warning, try to stop any focus work (up to `retries` times), then return true.
-         * @param {silent} (default false) Set to true if we fully expect not to be at the casino yet, so we don't want to log a warning if that is the case.
+         * @param {boolean} [silent] (default false) Set to true if we fully expect not to be at the casino yet, so we don't want to log a warning if that is the case.
          * @returns {Promise<boolean>} true if we are still at the casino, false we are not and `throwErrorIfNot` is false. */
         async function checkStillAtCasino(throwError = true, silent = false) {
             // Check whether we're still on the casino page
@@ -105,7 +106,7 @@ export async function main(ns) {
 
         // Helper function to detect getting kicked out of the casino
         /** Helper function to detect getting kicked out of the casino.
-         * @param {int?} retries (default 10) how many times to check for each element before deciding they aren't there
+         * @param {number?} retries (default 10) how many times to check for each element before deciding they aren't there
          * @returns {Promise<boolean>} true if there is an open dialog telling us we've been kicked out of the casino */
         async function checkForKickedOut(retries = 10) {
             let closeModal;
@@ -128,7 +129,7 @@ export async function main(ns) {
 
         // Step 1: Find the button used to save the game. (Lots of retries because it can take a while after reloading the page)
         const btnSaveGame = await findRequiredElement("//button[@aria-label = 'save game']", 100,
-            `Sorry, couldn't find the Overview Save (💾) button. Is your \"Overview\" panel collapsed or modded?`, true);
+            `Sorry, couldn't find the Overview Save (💾) button. Is your \"Overview\" panel collapsed or modded?`);
         async function saveGame() {
             if (saveSleepTime) await ns.sleep(saveSleepTime);
             await click(btnSaveGame);
@@ -166,7 +167,7 @@ export async function main(ns) {
                         await click(await findRequiredElement("//div[@role='button' and ./div/p/text()='Travel']"));
                         await click(await findRequiredElement("//span[contains(@class,'travel') and ./text()='A']"));
                         // If this didn't put us in Aevum, there's likely a travel confirmation dialog we need to click through
-                        if (!ns.getPlayer().city != "Aevum")
+                        if (ns.getPlayer().city != "Aevum")
                             await click(await findRequiredElement("//button[p/text()='Travel']"));
                     }
                     if (ns.getPlayer().city == "Aevum")
@@ -286,7 +287,7 @@ export async function main(ns) {
                     if (winLoseTie == null) { // Handle Outcomes #3-5 (atypical of normal casino gameplay)
                         // Step 4.4.2: Detect Outcome #3 (kicked out of casino)
                         if (await checkForKickedOut()) // Were we kicked out of the casino?
-                            return await onCompletion(ns); // This is a good thing!
+                            return await onCompletion(); // This is a good thing!
 
                         // Step 4.4.3: Detect Outcome #4 (something stole focus). We can't recover because we're out of the "navigate to casino" loop.
                         await checkStillAtCasino(); // Throws an error if not. User must stop whatever is stealing focus.
@@ -358,7 +359,7 @@ export async function main(ns) {
                         }
                         // Quick pre-emptive test after each win to see if we've been kicked out
                         if (await checkForKickedOut(1)) // Only 1 retry should be very fast
-                            return await onCompletion(ns);
+                            return await onCompletion();
                         continue;
                     case "lose":
                         netWinnings -= bet;
@@ -370,7 +371,6 @@ export async function main(ns) {
                         throw new Error(`winLoseTie was set to \"${(winLoseTie === undefined ? 'undefined' :
                             winLoseTie === null ? 'null' : winLoseTie)}\", which shouldn't be possible`);
                 }
-                throw new Error('This code should be unreachable - did someone break the logic above?');
             }
         }
         catch (err) {
@@ -380,7 +380,6 @@ export async function main(ns) {
     }
 
     /** This helper function will help us detect if we lost, won or tied.
-     * @param {NS} ns
      * @returns {Promise<null|"win"|"lose"|"tie">} null indicates no outcome could be detected (game either not over or still in progres) */
     async function getWinLoseOrTie() {
         // To strike a balance between quickly finding the right outcome, and not wasting too much time,
@@ -403,7 +402,7 @@ export async function main(ns) {
 
     /** Forces the game to reload (without saving). Great for save scumming.
      * WARNING: Doesn't work if the user last ran the game with "Reload and kill all scripts"
-     * @param {NS} ns */
+     */
     async function reload() {
         let attempts = 0;
         let errMessage = '';
@@ -412,6 +411,7 @@ export async function main(ns) {
             win.onbeforeunload = null; // Disable the unsaved changes warning before reloading
             await ns.sleep(options['save-sleep-time']); // Yield execution for an instant incase the game needs to finish a save or something
             if (attempts < 2)
+                // biome-ignore lint/correctness/noSelfAssign: assigning location to itself is what triggers the reload
                 win.location = win.location; // Force refresh the page without saving
             else if (attempts < 3)
                 win.location.reload(); // Another approach that may work when the above does not.
@@ -424,7 +424,7 @@ export async function main(ns) {
         throw new Error(`${errMessage} Giving up.`);
     }
 
-    /** @param {NS} ns
+    /**
      *  Helper to kill all scripts on all other servers, except this one **/
     async function killAllOtherScripts(removeRemoteFiles) {
         // Kill processes on home (except this one)
@@ -450,7 +450,7 @@ export async function main(ns) {
         }
     }
 
-    /** @param {NS} ns
+    /**
      *  @param {boolean} kickedOutAfterPlaying (default: true) set to false if we detected having been kicked out before we even started.
      *  Run when we can no longer gamble at the casino (presumably because we've been kicked out) **/
     async function onCompletion(kickedOutAfterPlaying = true) {
@@ -504,7 +504,6 @@ export async function main(ns) {
     }
 
     /** Try to find an element, with retries. Throws an error if the element could not be found.
-     * @param {NS} ns
      * @param {string} xpath The xpath 1.0 expression to use to find the element.
      * @param {number} retries (default 10) The number of times to retry.
      * @param {string?} customErrorMessage (optional) A custom error message to replace the default on failure. */
@@ -512,7 +511,6 @@ export async function main(ns) {
         return await internalfindWithRetry(xpath, false, retries, customErrorMessage);
     }
     /** Try to find an element, with retries. Returns null if the element is not found.
-     * @param {NS} ns
      * @param {string} xpath The xpath 1.0 expression to use to find the element.
      * @param {number} retries (default 4) The number of times to check if the element exists before assuming it does not.
      * It's important to retry a few times, since the UI can lag. An element not here now might appear in a few milliseconds. */
@@ -528,7 +526,6 @@ export async function main(ns) {
      * (expectFailure = true) - in this case we want some retries in case we were just too fast to detect the element
      * but we don't want to retry too much. We also don't want to be too noisy if we fail to find the element.
      * In other cases, we always expect to find the element we're looking for, and if we don't it's an error.
-     * @param {NS} ns
      * @param {string} xpath The xpath 1.0 expression to use to find the element.
      * @param {boolean} expectFailure Changes the behaviour when an item cannot be found.
      *                                If false, failing to find the element is treated as an error.
@@ -566,7 +563,7 @@ export async function main(ns) {
                 const errMessage = customErrorMessage ?? `Could not find the element with xpath: \"${logSafeXPath}\"\n` +
                     `Something may have stolen focus or otherwise routed the UI away from the Casino.`;
                 log(ns, 'ERROR: ' + errMessage, true, 'error')
-                throw new Error(errMessage, true, 'error');
+                throw new Error(errMessage);
             }
         } catch (e) {
             if (!expectFailure) throw e;

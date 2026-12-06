@@ -33,6 +33,7 @@ let resetInfo = (/**@returns{ResetInfo}*/() => undefined)(); // Information abou
 let bitNodeMults = (/**@returns{BitNodeMultipliers}*/() => undefined)();
 
 let options;
+/** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['l', false], // Stop any other running stockmaster.js instances and sell all stocks
     ['liquidate', false], // Long-form alias for the above flag.
@@ -444,8 +445,6 @@ let launchSummaryTail = async ns => {
 }
 
 // Ram-dodging helpers that spawn temporary scripts to buy/sell rather than pay 2.5GB ram per variant
-let buyStockWrapper = async (ns, sym, numShares) => await transactStock(ns, sym, numShares, 'buyStock'); // ns.stock.buyStock(sym, numShares);
-let buyShortWrapper = async (ns, sym, numShares) => await transactStock(ns, sym, numShares, 'buyShort'); // ns.stock.buyShort(sym, numShares);
 let sellStockWrapper = async (ns, sym, numShares) => await transactStock(ns, sym, numShares, 'sellStock'); // ns.stock.sellStock(sym, numShares);
 let sellShortWrapper = async (ns, sym, numShares) => await transactStock(ns, sym, numShares, 'sellShort'); // ns.stock.sellShort(sym, numShares);
 let transactStock = async (ns, sym, numShares, action) =>
@@ -511,7 +510,10 @@ async function doSellAll(ns, stk) {
 let formatBP = fraction => formatNumberShort(fraction * 100 * 100, 3, 2) + " BP";
 
 /** Log / tprint / toast helper.
- * @param {NS} ns */
+ * @param {NS} ns
+ * @param {string} message
+ * @param {boolean} [tprint]
+ * @param {ToastVariant | ""} [toastStyle] */
 let log = (ns, message, tprint = false, toastStyle = "") => {
     if (message == lastLog) return;
     ns.print(message);
@@ -541,7 +543,7 @@ async function liquidate(ns) {
     let totalStocks = 0, totalSharesLong = 0, totalSharesShort = 0, totalRevenue = 0;
     const dictPositions = mock ? null : await getStockInfoDict(ns, 'getPosition');
     for (const sym of allStockSymbols) {
-        var [sharesLong, , sharesShort, avgShortCost] = dictPositions[sym];
+        const [sharesLong, , sharesShort, avgShortCost] = dictPositions[sym];
         if (sharesLong + sharesShort == 0) continue;
         totalStocks++, totalSharesLong += sharesLong, totalSharesShort += sharesShort;
         if (sharesLong > 0) totalRevenue += (await sellStockWrapper(ns, sym, sharesLong)) * sharesLong - commission;

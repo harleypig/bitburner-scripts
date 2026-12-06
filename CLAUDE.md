@@ -126,9 +126,9 @@ Three things are tested, all against the game's own source:
 
 - **Type check** (`typecheck.test.mjs`): the TypeScript compiler checks the
   scripts' JSDoc types against the game's definitions, which catches wrong
-  arguments and misused return values. Upstream's scripts already have
-  several hundred such errors, recorded in `typecheck-baseline.json`. The
-  test fails on an error that is not in the baseline, and on a baseline
+  arguments and misused return values. A few errors remain in upstream's
+  scripts, each a real defect whose fix would change what the script does,
+  and they are recorded in `typecheck-baseline.json`. The test fails on an error that is not in the baseline, and on a baseline
   entry that no longer occurs. After fixing errors or pulling from upstream,
   run `npm run typecheck:update` in `tests/` and review the diff.
 
