@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { repoDir } from './lib/game-source.mjs';
+import { tempScriptRunner } from './lib/temp-script-runner.mjs';
 
 const stop = new Error('stop the test loop');
 
@@ -18,7 +19,7 @@ const crimeTime = 3000;
  */
 function fakeGame(args, onSleep) {
     const game = { work: null, commits: [], prints: [], tprints: [], sleeps: [] };
-    const files = {};
+    const { read, write, run } = tempScriptRunner(() => ns);
     const ns = {
         args,
         pid: 1,
@@ -27,10 +28,8 @@ function fakeGame(args, onSleep) {
         tprint: (...a) => game.tprints.push(a.join('')),
         toast: () => {},
         disableLog: () => {},
-        read: (f) => files[f] ?? '',
-        write: (f, data) => {
-            files[f] = data;
-        },
+        read,
+        write,
         sleep: async (ms) => {
             game.sleeps.push(ms);
             await onSleep(ms, game);
@@ -58,12 +57,7 @@ function fakeGame(args, onSleep) {
                 return crimeTime;
             },
         },
-        // Runs a temporary script the way the game would: its `main` gets this ns with the script's own args.
-        run: (file, _options, ...runArgs) => {
-            const body = /export async function main\(ns\) \{([\s\S]*)\}\s*$/.exec(files[file])[1];
-            new Function('ns', 'jsonReplacer', body)({ ...ns, args: runArgs }, undefined);
-            return 2;
-        },
+        run,
     };
     return { ns, game };
 }
