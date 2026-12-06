@@ -15,9 +15,11 @@ export async function main(ns) {
     do {
         foundMissingProgram = false;
         for (const prog of programNames) {
-            if (!ns.fileExists(prog, "home") && ns.singularity.purchaseProgram(prog))
+            if (ns.fileExists(prog, "home"))
+                continue;
+            if (ns.singularity.purchaseProgram(prog))
                 ns.toast(`Purchased ${prog}`, 'success');
-            else if (keepRunning)
+            else
                 foundMissingProgram = true;
         }
         if (keepRunning && foundMissingProgram)
