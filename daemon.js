@@ -2060,7 +2060,7 @@ export async function main(ns) {
         const processes = await Promise.all(allHostNames.flatMap(hostname => processList(ns, hostname, false)));
         const stockManipArgIdx = 4; // TODO: This is unmaintanable AF
         const problematicProcesses = processes.filter(process => servers.includes(process.args[0]) &&
-            (loopingMode || toolName == process.filename && process.args.length > stockManipArgIdx && process.args[stockManipArgIdx]));
+            (loopingMode || toolName.replace(/^\//, "") == process.filename && process.args.length > stockManipArgIdx && process.args[stockManipArgIdx]));
         const problematicProcessesIds = problematicProcesses.map(process => process.pid);
         if (problematicProcessesIds.length > 0) {
             log(ns, `INFO: Killing ${problematicProcessesIds.length} pids running ${toolName} with stock manipulation in the wrong direction.`);
