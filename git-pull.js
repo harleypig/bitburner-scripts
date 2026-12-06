@@ -1,14 +1,14 @@
 let options;
 /** @type {[string, string | string[]][]} */
 const argsSchema = [
-    ['github', 'alainbryden'],
+    ['github', 'harleypig'],
     ['repository', 'bitburner-scripts'],
-    ['branch', 'main'],
+    ['branch', 'harleypig'],
     ['download', []], // By default, all supported files in the repository will be downloaded. Override with just a subset of files here
     ['new-file', []], // If a repository listing fails, only files returned by ns.ls() will be downloaded. You can add additional files to seek out here.
     ['subfolder', ''], // Can be set to download to a sub-folder that is not part of the remote repository structure
     ['extension', ['.js', '.ns', '.txt', '.script']], // Files to download by extension
-    ['omit-folder', ['Temp/']], // Folders to omit when getting a list of files to update (TODO: This may be obsolete now that we get a list of files from github itself.)
+    ['omit-folder', ['Temp/', 'tests/', '.github/']], // Folders to omit when getting a list of files to update
 ];
 
 export function autocomplete(data, args) {
@@ -41,8 +41,7 @@ export async function main(ns) {
         else
             ns.tprint(`WARNING: "${fullLocalFilePath}" was not updated. (Currently running, or not located at ${remoteFilePath}?)`)
     }
-    ns.tprint(`INFO: Pull complete. If you have any questions or issues, create an issue on github or join the ` +
-        `Bitburner Discord channel "#Insight's-scripts": https://discord.com/channels/415207508303544321/935667531111342200`);
+    ns.tprint(`INFO: Pull complete. If you have any questions or issues, create an issue on github.`);
     // Remove any temp files / scripts from the prior version
     ns.run(pathJoin(options.subfolder, `cleanup.js`));
 }
@@ -88,7 +87,8 @@ async function repositoryListing(ns, folder = '') {
         // Expect an array of objects: [{path:"", type:"[file|dir]" },{...},...]
         response = await response.json(); // Deserialized
         // Sadly, we must recursively retrieve folders, which eats into our 60 free API requests per day.
-        const folders = response.filter(f => f.type == "dir").map(f => f.path);
+        const folders = response.filter(f => f.type == "dir").map(f => f.path)
+            .filter(f => !options['omit-folder'].some(dir => `${f}/`.startsWith(dir)));
         let files = response.filter(f => f.type == "file").map(f => f.path)
             .filter(f => options.extension.some(ext => f.endsWith(ext)));
         ns.print(`The following files exist at ${listUrl}\n${files.join(", ")}`);
