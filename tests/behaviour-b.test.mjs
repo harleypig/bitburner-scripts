@@ -7,12 +7,11 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { repoDir } from './lib/game-source.mjs';
+import { tempScriptRunner } from './lib/temp-script-runner.mjs';
 
 const script = (name) => import(join(repoDir, name));
 
 const stop = new Error('stop the test loop');
-
-const AsyncFunction = (async () => {}).constructor;
 
 /**
  * Builds a fake `ns` from `api`, adding the file system and the `run` that
@@ -20,11 +19,9 @@ const AsyncFunction = (async () => {}).constructor;
  * @returns {{ns: object, prints: string[]}}
  */
 async function fakeNs(scriptName, api) {
-    const helpers = await script('helpers.js');
     const files = { 'helpers.js': readFileSync(join(repoDir, 'helpers.js'), 'utf8') };
-    const path = (f) => f.replace(/^\//, '');
+    const { read, write, run } = tempScriptRunner(() => ns, files);
     const prints = [];
-    let pid = 1;
     const ns = {
         args: [],
         ui: { getGameInfo: () => ({ version: '3.0.2', versionNumber: 44 }) },
@@ -38,19 +35,9 @@ async function fakeNs(scriptName, api) {
         disableLog: () => {},
         ps: () => [{ filename: scriptName, pid: 1 }],
         getResetInfo: () => ({ currentNode: 1, lastNodeReset: Date.now() }),
-        read: (f) => files[path(f)] ?? '',
-        write: (f, data) => {
-            files[path(f)] = data;
-        },
-        // A temp script is `[import { a, b } from 'helpers.js'\n]export async function main(ns) { body }`.
-        run: (f, _options, ...args) => {
-            const [, imports, body] = files[path(f)].match(
-                /^(?:import \{ (.*) \} from 'helpers\.js'\n)?export async function main\(ns\) \{ ([\s\S]*) \}$/,
-            );
-            const names = imports ? imports.split(', ') : [];
-            new AsyncFunction('ns', ...names, body)({ ...ns, args }, ...names.map((n) => helpers[n]));
-            return pid++;
-        },
+        read,
+        write,
+        run,
         ...api,
     };
     return { ns, prints };

@@ -5,12 +5,9 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { repoDir } from './lib/game-source.mjs';
+import { tempScriptRunner } from './lib/temp-script-runner.mjs';
 
 const script = (name) => import(join(repoDir, name));
-
-const { jsonReplacer } = await script('helpers.js');
-
-const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
 
 /**
  * A fake `ns` whose `run` executes the temp scripts helpers.js writes for
@@ -19,11 +16,8 @@ const AsyncFunction = Object.getPrototypeOf(async () => {}).constructor;
  * ERROR line in `errors`.
  */
 function fakeNs(game, overrides = {}) {
-    const files = {};
-    const runs = [];
     const errors = [];
-    const path = (f) => f.replace(/^\//, '');
-    let pid = 0;
+    const { runs, read, write, run } = tempScriptRunner(() => ({ ...game, ...ns }));
     const ns = {
         args: [],
         ui: { getGameInfo: () => ({ version: '3.0.2' }) },
@@ -36,23 +30,9 @@ function fakeNs(game, overrides = {}) {
         sleep: async () => {},
         getScriptName: () => 'test-script.js',
         flags: (schema) => ({ ...Object.fromEntries(schema), _: [] }),
-        read: (f) => files[path(f)] ?? '',
-        write: (f, data) => {
-            files[path(f)] = data;
-        },
-        run: (f, _options, ...args) => {
-            const source = files[path(f)];
-            if (source === undefined) {
-                runs.push([f, ...args]);
-                return ++pid;
-            }
-            const body = source
-                .replace(/^import .*\n/, '')
-                .replace(/^export async function main\(ns\) \{/, '')
-                .replace(/\}$/, '');
-            new AsyncFunction('ns', 'jsonReplacer', body)({ ...game, ...ns, args }, jsonReplacer);
-            return ++pid;
-        },
+        read,
+        write,
+        run,
         ...overrides,
     };
     return { ns, runs, errors };

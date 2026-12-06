@@ -131,7 +131,7 @@ Four things are tested, the first three against the game's own source:
   baseline, and on a baseline entry that no longer occurs. After fixing
   errors or pulling from upstream, run `npm run typecheck:update` in
   `tests/` and review the diff.
-- **Script behaviour** (`script-behaviour.test.mjs` and the four
+- **Script behaviour** (`script-behaviour.test.mjs` and the
   `behaviour-*.test.mjs` files): some scripts' `main` is run under Node
   with a fake `ns`, to check behaviour that needs no game. Where a script
   fetches data through a temporary script, the fake runs that script too.

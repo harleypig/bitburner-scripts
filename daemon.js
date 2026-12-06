@@ -1647,7 +1647,7 @@ export async function main(ns) {
                 if (verbose)
                     log(ns, `Copying ${tool.name} and ${missing_scripts.length - 1} dependencies from ${daemonHost} to ${targetServer.name} so that it can be executed remotely.`);
                 await getNsDataThroughFile(ns, `ns.scp(ns.args.slice(2), ns.args[0], ns.args[1])`, '/Temp/copy-scripts.txt', [targetServer.name, daemonHost, ...missing_scripts])
-                missing_scripts.forEach(s => targetServer._files[s] = true); // Make note that these files now exist on the target server
+                missing_scripts.forEach(s => targetServer._files.add(s.replace(/^\//, ''))); // Make note that these files now exist on the target server
                 //await ns.sleep(5); // Workaround for Bitburner bug https://github.com/danielyxie/bitburner/issues/1714 - newly created/copied files sometimes need a bit more time, even if awaited
             }
             // By default, tools executed in this way will be marked as "temporary" (not to be included in the save file or recent scripts history)
@@ -1821,22 +1821,6 @@ export async function main(ns) {
         if (verbose) log(ns, `INFO: farmHackXp has processed ${numTargets} targets.`);
         // Wait for all job scheduling threads to return, and sleep for the smallest cycle time remaining
         return Math.max(0, Math.min(...etas));
-    }
-
-    // In case we've misfired a bit, this helper can wait a short while to see if we can start a new cycle right as the last one completes.
-    async function _waitForCycleEnd(ns, server, maxWaitTime = 200, waitInterval = 5) {
-        const eta = nextXpCycleEnd[server.name];
-        if (verbose) return log(ns, `WARNING: ${server.name} FarmXP process is still in progress from a prior run. Completion time is unknown...`);
-        const activeCycleTimeLeft = (eta || 0) - Date.now();
-        let stillBusy;
-        if (verbose) log(ns, `Waiting for last ${server.name} FarmXP process to complete... (ETA ${eta ? formatDuration(activeCycleTimeLeft) : 'unknown'})`);
-        while (stillBusy = server.isXpFarming(false) && maxWaitTime > 0) {
-            await ns.sleep(waitInterval); // Sleep a very short while, then get a fresh process list to check again whether the process is done
-            maxWaitTime -= waitInterval;
-        }
-        if (stillBusy)
-            log(ns, `WARNING: ${server.name} FarmXP process is ` + (eta ? `more than ${formatDuration(-activeCycleTimeLeft)} overdue...` : 'still in progress from a prior run...'));
-        return !stillBusy;
     }
 
     let farmXpReentryLock = []; // A dictionary of server names and whether we're currently scheduling / polling for its cycle to end
@@ -2037,7 +2021,9 @@ export async function main(ns) {
         if (stockFocus) { // Detect any positions that have reversed and kill all active hack/grow scripts against that server set to manipulate in the wrong direction
             const newLongPositions = Object.keys(serverStockSymbols).filter(server => newShouldManipulateGrow[server] && !shouldManipulateGrow[server]);
             if (newLongPositions.length > 0) await terminateScriptsManipulatingStock(ns, newLongPositions, getTool("hack").name); // Make sure no hacks are set to manipulate our long positions down!
-            const newShortPositions = Object.keys(serverStockSymbols).filter(server => newShouldManipulateHack[server] && !shouldManipulateHack[server]);
+            // In looping mode the pass above already killed every script targeting its servers, and ps can still list them until the kill script runs
+            const newShortPositions = Object.keys(serverStockSymbols).filter(server => newShouldManipulateHack[server] && !shouldManipulateHack[server] &&
+                !(loopingMode && newLongPositions.includes(server)));
             if (newShortPositions.length > 0) await terminateScriptsManipulatingStock(ns, newShortPositions, getTool("grow").name); // Make sure no grows are set to manipulate our short positions up!
         }
         shouldManipulateGrow = newShouldManipulateGrow;
@@ -2070,7 +2056,6 @@ export async function main(ns) {
             else if (process.filename == strWeak && 1 == (process.args.length > 5 ? process.args[5] : 0))
                 loopsByServer_Weaken[process.args[0]] -= 1;
         });
-        loopsByServer_Grow
     }
 
     /** Helper to kill a list of process ids

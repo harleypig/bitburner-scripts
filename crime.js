@@ -34,9 +34,10 @@ async function legacyAutoCrime(ns, crime = "Mug") {
             return;
         }
         tail(ns); // Force a tail window open when auto-criming, or else it's very difficult to stop if it was accidentally closed.
-        if (!doingOurCrime || !wait) // Commit once on the first loop even if our crime is already running, to learn its duration
+        const commit = !doingOurCrime || !wait;
+        if (commit) // Commit once on the first loop even if our crime is already running, to learn its duration
             wait = 10 + (await getNsDataThroughFile(ns, 'ns.singularity.commitCrime(ns.args[0])', null, [crime]));
-        ns.print(`Karma: ${formatNumberShort(ns.heart.break())} Committing crime \"${crime}\" and sleeping for ${formatDuration(wait)}...`);
+        ns.print(`Karma: ${formatNumberShort(ns.heart.break())} ${commit ? "Committing" : "Still committing"} crime \"${crime}\" and sleeping for ${formatDuration(wait)}...`);
         await ns.sleep(wait);
     }
 }

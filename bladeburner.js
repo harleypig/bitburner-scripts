@@ -58,8 +58,6 @@ export async function main(ns) {
     resetInfo = await getNsDataThroughFile(ns, 'ns.getResetInfo()');
     // Ensure we have access to bladeburner
     ownedSourceFiles = await getActiveSourceFiles(ns);
-    //if (!(6 in ownedSourceFiles) && resetInfo.currentNode != 7) // NOTE: Despite the SF6 description, it seems you don't need SF6
-    //    return log(ns, "ERROR: You have not yet unlocked bladeburner outside of BNs 6 & 7 (need SF6)", true, 'error');
     if (!(6 in ownedSourceFiles) && !(7 in ownedSourceFiles))
         return log(ns, "ERROR: You have not yet unlocked the bladeburner API (need SF6 or SF7, or to be in BN6 or BN7)", true, 'error');
     if (resetInfo.currentNode == 8)
