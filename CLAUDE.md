@@ -112,7 +112,7 @@ excluded; their misspellings are left as upstream wrote them.
 No secret scanner is used, by decision: this repository is only for the
 game.
 
-Three things are tested, all against the game's own source:
+Four things are tested, the first three against the game's own source:
 
 - **API conformance** (`api-conformance.test.mjs`): every `ns.*` reference
   in every script exists and is not deprecated in
@@ -126,11 +126,18 @@ Three things are tested, all against the game's own source:
 
 - **Type check** (`typecheck.test.mjs`): the TypeScript compiler checks the
   scripts' JSDoc types against the game's definitions, which catches wrong
-  arguments and misused return values. A few errors remain in upstream's
-  scripts, each a real defect whose fix would change what the script does,
-  and they are recorded in `typecheck-baseline.json`. The test fails on an error that is not in the baseline, and on a baseline
-  entry that no longer occurs. After fixing errors or pulling from upstream,
-  run `npm run typecheck:update` in `tests/` and review the diff.
+  arguments and misused return values. The scripts currently have no type
+  errors, so `typecheck-baseline.json` is empty. Any error a change brings
+  in is recorded there, and the test fails on an error that is not in the
+  baseline, and on a baseline entry that no longer occurs. After fixing
+  errors or pulling from upstream, run `npm run typecheck:update` in
+  `tests/` and review the diff.
+- **Script behaviour** (`script-behaviour.test.mjs`): a few scripts' `main`
+  is run under Node with a fake `ns`, to check behaviour that needs no
+  game: which arguments `Remote/manualhack-target.js` reads, the script
+  `run-command.js` generates and the arguments it passes on, the warning
+  toast from `hacknet-upgrade-manager.js`, and the order in which
+  `kill-all-scripts.js` kills and cleans servers.
 
 Not tested: anything that needs a running game. That covers what an API
 call returns, script orchestration, timing and RAM use. A passing run does

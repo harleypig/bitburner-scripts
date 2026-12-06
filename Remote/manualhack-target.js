@@ -1,11 +1,17 @@
 /** @param {NS} ns
  * Wait until an appointed time and then execute a manual hack. */
 export async function main(ns) {
-    //args[0: target, 1: desired start time, 2: expected end, 3: expected duration, 4: description, 5: manipulate stock (N/A ignored), 6: disable toast warnings, 7: loop]
-    const sleepDuration = ns.args.length > 1 ? /** @type {number} */ (ns.args[1]) - Date.now() : 0; // Cast: daemon.js passes the start time as a number
-    const expectedDuration = ns.args.length > 3 ? ns.args[3] : 0;
-    const disableToastWarnings = ns.args.length > 6 ? ns.args[6] : false;
-    const loop = ns.args.length > 7 ? ns.args[7] : false;
+    // Destructure the arguments (default values should never be used and should just provide type hints)
+    const [
+        /*args[0]*/ _target = "",
+        /*args[1]*/ start_time = 0,
+        /*args[2]*/ expectedDuration = 0,
+        /*args[3]*/ _description = "",
+        /*args[4]*/ _manipulateStock = 0, // N/A for manual hacks
+        /*args[5]*/ disableToastWarnings = 0,
+        /*args[6]*/ loop = 0
+    ] = /** @type {[string, number, number, string, number, number, number]} */ (ns.args); // Cast: the arg types daemon.js launches this with
+    const sleepDuration = start_time - Date.now();
     let cycleTime = expectedDuration * 4;
     if (cycleTime < 100) cycleTime = Math.max(1, Math.min(5, cycleTime * 2)); // For fast hacking loops, inject a delay on hack in case grow/weaken are running a bit slow.
     if (sleepDuration > 0)

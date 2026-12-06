@@ -26,10 +26,6 @@ export async function main(ns) {
         // skip if this host, we save it for last
         if (server == startingNode)
             continue;
-        // idle until they're dead, this is to avoid killing the cascade before it's finished.
-        while (ns.ps(server) > 0) {
-            await ns.sleep(20);
-        }
         // Remove script files the daemon would have copied over (in case we update the source)
         for (let file of ns.ls(server, '.js'))
             ns.rm(file, server)

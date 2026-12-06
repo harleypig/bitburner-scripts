@@ -13,11 +13,11 @@ export async function main(ns) {
     let silent = false;
     if (args.includes('-s')) {
         silent = true;
-        args = args.slice(args.indexOf('-s'), 1);
+        args = args.filter(a => a !== '-s');
     }
     const firstArg = String(args[0]);
     const escaped = escapeChars.some(c => firstArg.startsWith(c) && firstArg.endsWith(c));
-    let command = args == escaped ? args[0] : args.join(" "); // If args weren't escaped, join them together
+    let command = escaped ? firstArg.slice(1, -1) : args.join(" "); // If args weren't escaped, join them together
     // To avoid confusion, strip out any trailing spaces / semicolons
     command = command.trim();
     if (command.endsWith(';')) command = command.slice(0, -1);

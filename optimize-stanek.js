@@ -266,7 +266,7 @@ async function planStats(ns, statPlacements, boosterPlacements, statFragsKeys, b
             if (boosterStatAdjacencies[i] === 0)
                 blockedBoosters[i]--;
 
-        if (boosterScore || 0 > currentBestScore) {
+        if ((boosterScore || 0) > currentBestScore) {
             bestResult = [boosterScore, boosterPlan];
             currentBestScore = boosterScore;
         }
@@ -292,7 +292,7 @@ async function planStats(ns, statPlacements, boosterPlacements, statFragsKeys, b
             // Find and score best plan that includes this fragment placement
             const [bestPlanScore, bestPlan] = await planStats(ns, statPlacements, boosterPlacements, statFragsKeys.slice(1),
                 blockedStats, plan, bestResult, blockedBoosters, boosterStatAdjacencies);
-            if (bestPlanScore || 0 > currentBestScore)
+            if ((bestPlanScore || 0) > currentBestScore)
                 bestResult = [bestPlanScore, bestPlan];
 
             // Undo the changes

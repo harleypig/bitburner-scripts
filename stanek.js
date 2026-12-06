@@ -174,6 +174,7 @@ async function getFragmentsToCharge(ns) {
  * @param {NS} ns
  * @returns {Promise<boolean>} whether all fragments were charged successfully **/
 async function tryChargeAllFragments(ns, fragmentsToCharge) {
+    let allCharged = true;
     // Charge each fragment one at a time
     for (const fragment of fragmentsToCharge) {
         let availableRam = ns.getServerMaxRam(currentServer) - ns.getServerUsedRam(currentServer);
@@ -182,17 +183,20 @@ async function tryChargeAllFragments(ns, fragmentsToCharge) {
         if (threads <= 0) {
             log(ns, `WARNING: Insufficient free RAM on ${currentServer} to charge Stanek ` +
                 `(${formatRam(availableRam)} free - ${formatRam(reservedRam)} reserved). Will try again later...`);
+            allCharged = false;
             continue;
         }
         const pid = ns.run(chargeScript, { threads: threads, temporary: true }, fragment.x, fragment.y);
         if (!pid) {
             log(ns, `WARNING: Failed to charge Stanek with ${threads} threads thinking there was ${formatRam(availableRam)} free on ${currentServer}. ` +
                 `Check if another script is fighting stanek.js for RAM. Will try again later...`);
+            allCharged = false;
             continue;
         }
         await waitForProcessToComplete(ns, pid);
         chargeAttempts[fragment.id] = 1 + (chargeAttempts[fragment.id] || 0);
     }
+    return allCharged;
 }
 
 /** Get the current active stanek fragments

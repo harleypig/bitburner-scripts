@@ -52,15 +52,18 @@ export async function main(ns) {
         }
         catch (err) {
             setStatus(ns, `WARNING: hacknet-upgrade-manager.js Caught (and suppressed) an unexpected error in the main loop:\n` +
-                (typeof err === 'string' ? err : err.message || JSON.stringify(err)));
+                (typeof err === 'string' ? err : err.message || JSON.stringify(err)), 'warning');
         }
         if (continuous) await ns.sleep(interval);
     } while (continuous);
 }
 
 let lastUpgradeLog = "";
-function setStatus(ns, logMessage) {
-    if (logMessage != lastUpgradeLog) ns.print(lastUpgradeLog = logMessage);
+function setStatus(ns, logMessage, toastStyle = undefined) {
+    if (logMessage != lastUpgradeLog) {
+        ns.print(lastUpgradeLog = logMessage);
+        if (toastStyle) ns.toast(logMessage, toastStyle);
+    }
 }
 
 // Will buy the most effective hacknet upgrade, so long as it will pay for itself in the next {payoffTimeSeconds} seconds.
