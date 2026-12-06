@@ -8,8 +8,9 @@ game version **3.0.2**.
 The scripts are **JavaScript**: `.js` ES modules, typed only through JSDoc
 annotations such as `/** @param {NS} ns */`, which the in-game editor checks
 against the game's TypeScript definitions. There are no `.ts` files, and
-`.gitignore` excludes `*.ts`. There is no `package.json` or `tsconfig.json`;
-the code runs inside the game, not under Node.
+`.gitignore` excludes `*.ts`. The scripts have no `package.json` or
+`tsconfig.json`; they run inside the game, not under Node. The only Node
+tooling is in `tests/`.
 
 ## Game source and documentation
 
@@ -52,7 +53,38 @@ commented-out code still triggers the warning.
   request.
 - **No CI.** This repository does not use CI and will not. Do not propose
   or scaffold it, do not wait on checks, and do not report its absence as a
-  gap. Verification is local (for example `node --check`, and auditing `ns`
-  calls against the definitions above) plus a run in the game.
+  gap. Verification is local (the tests below, and `node --check`) plus a
+  run in the game.
+
+## Tests
+
+Run them from `tests/` (written and run with Node 24):
+
+```bash
+cd tests
+npm ci      # once; installs esbuild, the only dependency
+npm test
+```
+
+The first run clones the game source at the pinned tag into `tests/.cache/`
+(about a minute, needs network); later runs take a couple of seconds. The
+tag is pinned in `tests/lib/game-source.mjs`. Change it there and in this
+file together when the targeted game version changes.
+
+Two things are tested, both against the game's own source:
+
+- **API conformance** (`api-conformance.test.mjs`): every `ns.*` reference
+  in every script exists and is not deprecated in
+  `NetscriptDefinitions.d.ts`. It reads text, so comments and command
+  strings count, as they do for the game's own API-break scan.
+- **Contract solvers** (`contract-solvers.test.mjs`): each coding-contract
+  solver is run against contracts produced by the game's generators and
+  judged by the game's answer checkers, and every contract type the game
+  has must have a solver. Contracts are random, so a failure prints the
+  data that caused it.
+
+Not tested: anything that needs a running game. That covers what an API
+call returns, script orchestration, timing and RAM use. A passing run does
+not show that a script works in the game.
 
 [game]: https://github.com/bitburner-official/bitburner-src
