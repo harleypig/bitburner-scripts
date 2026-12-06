@@ -144,7 +144,7 @@ export async function main(ns) {
     favorToDonate = await getNsDataThroughFile(ns, 'ns.getFavorToDonate()');
     startingPlayerMoney = playerData.money;
     stockValue = options['ignore-stocks'] ? 0 : await getStocksValue(ns);
-    joinedFactions = ignorePlayerData ? [] : playerData.factions;
+    joinedFactions = ignorePlayerData ? [] : playerData.factions.slice();
     log(ns, 'In factions: ' + joinedFactions);
     // Get owned augmentations (whether they've been installed or not). Ignore strNF because you can always buy more.
     ownedAugmentations = await getNsDataThroughFile(ns, 'ns.singularity.getOwnedAugmentations(true)', '/Temp/player-augs-purchased.txt');
@@ -180,7 +180,7 @@ export async function main(ns) {
         log(ns, 'INFO: Skipping joining available factions due to the --ignore-player-data flag set.');
     else {
         log(ns, 'Joining available factions...');
-        let forceJoinFactions = options['force-join'] || [];
+        let forceJoinFactions = [options['force-join'] || []].flat(); // A single --force-join value is a string, not a list
         // If the user didn't set the 'force-join' option, there are some defaults we should apply
         if (!options['force-join']) {
             // If we're in BN 10, we can purchase special Sleeve-related things from the Covenant, so we should always join it

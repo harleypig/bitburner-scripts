@@ -84,7 +84,7 @@ export async function main(ns) {
          * @param {boolean} throwError (default true) If true, and we are no longer on the casino page, throws an Error.
          *                  If false, it will log a warning, try to stop any focus work (up to `retries` times), then return true.
          * @param {boolean} [silent] (default false) Set to true if we fully expect not to be at the casino yet, so we don't want to log a warning if that is the case.
-         * @returns {Promise<boolean>} true if we are still at the casino, false we are not and `throwErrorIfNot` is false. */
+         * @returns {Promise<boolean>} true if we are still at the casino, false we are not and `throwError` is false. */
         async function checkStillAtCasino(throwError = true, silent = false) {
             // Check whether we're still on the casino page
             let stillAtCasino = await tryfindElement("//h4[text()='Iker Molina Casino']", silent ? 3 : 10);
