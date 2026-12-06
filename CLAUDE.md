@@ -38,6 +38,11 @@ commented-out code still triggers the warning.
 
 ## Working rules
 
+- **Never write to `main`.** `harleypig` is this fork's master branch.
+  `main` mirrors upstream's `main` and takes no commits, merges, pushes or
+  pull requests of our own. The one exception is the repository owner
+  pulling from upstream when upstream updates its code. Base all work on
+  `harleypig`.
 - **Nothing goes upstream unless explicitly requested.** This is a fork of
   `alainbryden/bitburner-scripts`. Do not open issues or pull requests
   there, and do not suggest it for routine fixes; upstream takes only
