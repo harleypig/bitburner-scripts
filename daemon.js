@@ -1408,23 +1408,13 @@ export async function main(ns) {
             return log(ns, `WARNING: Attempt to schedule ${getTargetSummary(currentTarget)} returned 0 max cycles? ${JSON.stringify(snapshot)}`, false, 'warning');
         if (currentTarget.getHackThreadsNeeded() === 0)
             return log(ns, `WARNING: Attempted to schedule empty cycle ${maxCycles} x ${getTargetSummary(currentTarget)}? ${JSON.stringify(snapshot)}`, false, 'warning');
-        let firstEnding = null, lastStart = null, lastBatch = null, cyclesScheduled = 0;
+        let lastBatch = null, cyclesScheduled = 0;
         while (cyclesScheduled < maxCycles) {
             const newBatchStart = new Date((cyclesScheduled === 0) ? Date.now() + queueDelay : lastBatch.getTime() + cycleTimingDelay);
             lastBatch = new Date(newBatchStart.getTime());
             const batchTiming = getScheduleTiming(newBatchStart, currentTarget);
             if (verbose && runOnce) logSchedule(ns, batchTiming, currentTarget); // Special log for troubleshooting batches
             const newBatch = getScheduleObject(ns, batchTiming, currentTarget, scheduledTasks.length);
-            if (firstEnding === null) { // Can't start anything after this first hack completes (until back at min security), or we risk throwing off timing
-                firstEnding = new Date(newBatch.hackEnd.valueOf());
-            }
-            if (lastStart === null || lastStart < newBatch.firstFire) {
-                lastStart = new Date(newBatch.lastFire.valueOf());
-            }
-            if (cyclesScheduled > 0 && lastStart >= firstEnding) {
-                if (verbose) log(ns, `Had to stop scheduling at ${cyclesScheduled} of ${maxCycles} desired cycles (lastStart: ${lastStart} >= firstEnding: ${firstEnding}) ${JSON.stringify(snapshot)}`);
-                break;
-            }
             scheduledTasks.push(newBatch);
             cyclesScheduled++;
         }
