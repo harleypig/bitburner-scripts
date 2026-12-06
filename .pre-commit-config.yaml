@@ -1,0 +1,29 @@
+# Run on every commit, check only: nothing here modifies a file. Fix with
+#   pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: check-added-large-files
+      - id: check-case-conflict
+      - id: check-json
+      - id: check-merge-conflict
+      - id: check-yaml
+      - id: detect-private-key
+      # main mirrors upstream and takes no commits of our own (CLAUDE.md).
+      - id: no-commit-to-branch
+        args: [--branch, main]
+
+  - repo: local
+    hooks:
+      # Needs node and npm on the host. Installs the test dependency on first
+      # use in a checkout; the first run on a machine also clones the game
+      # source, which needs network.
+      - id: tests
+        name: tests (API conformance, contract solvers)
+        language: system
+        entry: >-
+          bash -c 'cd tests && { [ -d node_modules ] || npm ci --silent; }
+          && npm test --silent'
+        files: \.(js|mjs)$|^tests/
+        pass_filenames: false
