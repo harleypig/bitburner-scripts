@@ -29,6 +29,9 @@ export async function main(ns) {
     const usableLayouts = layouts.filter(l => l.height <= height && l.width <= width);
     const bestLayout = usableLayouts.sort((l1, l2) => // Use the layout with the least amount of unused rows/columns
         (height - l1.height + width - l1.width) - (height - l2.height + width - l2.width))[0];
+    if (!bestLayout)
+        return log(ns, `ERROR: None of the saved layouts fits the current Stanek grid (height: ${height} width: ${width}). ` +
+            `Place the fragments by hand.`, true, 'error');
     log(ns, `Best layout found for current Stanek grid dimentions (height: ${height} width: ${width}) ` +
         `has height: ${bestLayout.height} width: ${bestLayout.width} fragments: ${bestLayout.fragments.length}`);
 

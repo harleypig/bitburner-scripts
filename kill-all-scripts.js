@@ -21,7 +21,7 @@ export async function main(ns) {
         ns.killall(server);
     }
 
-    // idle for things to die
+    // Remove the .js files from every server but this one
     for (const server of serverList) {
         // skip if this host, we save it for last
         if (server == startingNode)

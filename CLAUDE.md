@@ -123,7 +123,6 @@ Four things are tested, the first three against the game's own source:
   judged by the game's answer checkers, and every contract type the game
   has must have a solver. Contracts are random, so a failure prints the
   data that caused it.
-
 - **Type check** (`typecheck.test.mjs`): the TypeScript compiler checks the
   scripts' JSDoc types against the game's definitions, which catches wrong
   arguments and misused return values. The scripts currently have no type
@@ -132,12 +131,13 @@ Four things are tested, the first three against the game's own source:
   baseline, and on a baseline entry that no longer occurs. After fixing
   errors or pulling from upstream, run `npm run typecheck:update` in
   `tests/` and review the diff.
-- **Script behaviour** (`script-behaviour.test.mjs`): a few scripts' `main`
-  is run under Node with a fake `ns`, to check behaviour that needs no
-  game: which arguments `Remote/manualhack-target.js` reads, the script
-  `run-command.js` generates and the arguments it passes on, the warning
-  toast from `hacknet-upgrade-manager.js`, and the order in which
-  `kill-all-scripts.js` kills and cleans servers.
+- **Script behaviour** (`script-behaviour.test.mjs` and the four
+  `behaviour-*.test.mjs` files): some scripts' `main` is run under Node
+  with a fake `ns`, to check behaviour that needs no game. Where a script
+  fetches data through a temporary script, the fake runs that script too.
+  Each test covers a fixed bug or a behaviour that has broken before, such
+  as which arguments a script reads, how many times it retries, or what it
+  prints and toasts.
 
 Not tested: anything that needs a running game. That covers what an API
 call returns, script orchestration, timing and RAM use. A passing run does

@@ -262,7 +262,7 @@ async function getHudData(ns, bitNode, dictSourceFiles, options) {
         /** @type {HudRowConfig} */
         const val2 = ["BB SP"]
         // Bladeburner API unlocked
-        if ((7 in dictSourceFiles || 7 == bitNode)
+        if ((6 in dictSourceFiles || 7 in dictSourceFiles || 6 == bitNode || 7 == bitNode)
             // Check if we're in bladeburner. Once we find we are, we don't have to check again.
             && (playerInBladeburner = playerInBladeburner || await getNsDataThroughFile(ns, 'ns.bladeburner.inBladeburner()'))) {
             const bbRank = await getNsDataThroughFile(ns, 'ns.bladeburner.getRank()');

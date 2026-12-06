@@ -182,13 +182,13 @@ export async function main(ns) {
         log(ns, 'Joining available factions...');
         let forceJoinFactions = options['force-join'] || [];
         // If the user didn't set the 'force-join' option, there are some defaults we should apply
-        if (!forceJoinFactions) {
+        if (!options['force-join']) {
             // If we're in BN 10, we can purchase special Sleeve-related things from the Covenant, so we should always join it
             if (bitNode == 10)
                 forceJoinFactions.push("The Covenant");
             // If gangs are an available feature, we should by default want to join any available gang factions
             if (!gangFaction && 2 in ownedSourceFiles && ns.heart.break() <= -53000) {
-                forceJoinFactions.push(potentialGangFactions); // Try to join all gang factions as we near unlocking gangs, regardless of their augmentations
+                forceJoinFactions.push(...potentialGangFactions); // Try to join all gang factions as we near unlocking gangs, regardless of their augmentations
                 log(ns, `INFO: Will join any gang faction because Karma is at ${formatNumberShort(ns.heart.break())}`, printToTerminal, printToTerminal ? 'info' : undefined);
             }
         }
@@ -442,7 +442,7 @@ class AugmentationData {
         this.desired = desiredAugs.includes(aug) || // Mark as "desired" augs explicitly requested, or those with stats in the 'stat-desired' command line options
             desiredStatsFilters.includes('*') || desiredStatsFilters.includes('_') || // Wildcards - all stats are desired (_ is for backwards compatibility when all stat names ended with '_mult')
             Object.keys(this.stats).some(stat => isStatDesired(stat));
-        // Get the name of the "most-early-game" faction from which we can buy this augmentation. Estimate this by cost of the most expensive aug the offer
+        // Get the name of the first faction (joined factions first, then invitations) from which we can buy this augmentation
         this.getFromAny = factionNames.map(f => factionData[f])
             .filter(f => f.augmentations.includes(aug))[0]?.name ?? "(unknown)";
     }
@@ -995,7 +995,8 @@ function displayFactionSummary(ns, sortBy, unique, overrideFinishedFactions, exc
         for (const faction of summaryFactions.sort(sortFunction))
             summary += getSeparator(faction) + getFactionSummary(faction);
     else { // Each faction's stats computed as though the faction sorted above it was joined and bought out first, so only showing new augs
-        const actualOwnedAugs = simulatedOwnedAugmentations;
+        const actualOwnedAugs = simulatedOwnedAugmentations.slice();
+        const actualJoinedFactions = joinedFactions.slice();
         const actualUnjoinedFactions = summaryFactions;
         do {
             summaryFactions.sort(sortFunction);
@@ -1005,6 +1006,7 @@ function displayFactionSummary(ns, sortBy, unique, overrideFinishedFactions, exc
             simulatedOwnedAugmentations.push(...faction.unownedAugmentations())
         } while (summaryFactions.length > 0)
         simulatedOwnedAugmentations = actualOwnedAugs; // Restore the original lists once the simulation is complete
+        joinedFactions = actualJoinedFactions;
         summaryFactions = actualUnjoinedFactions;
     }
     log(ns, `INFO: The following is a summary of ${unownedAugCount} remaining augmentations available from each faction:\n` + summary, printToTerminal);

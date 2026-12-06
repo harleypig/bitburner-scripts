@@ -49,6 +49,7 @@ export async function main(ns) {
                             ns.tprint(message);
                         }
                     } else {
+                        failureCount++;
                         notice = `ERROR: Wrong answer for contract type "${contractInfo.type}" (${contractInfo.contract} on ${contractInfo.hostname}):` +
                             `\nIncorrect Answer Given: ${JSON.stringify(answer)}`;
                     }
@@ -58,12 +59,13 @@ export async function main(ns) {
                     if (err?.stack) errorMessage += '\n' + err.stack;
                     notice = `ERROR: Attempt to solve contract raised an error. (Answer Given: ${JSON.stringify(answer)})\n"${errorMessage}"`;
                     // Suppress errors about missing contracts. This can happen if this script gets while another instance is already running.
-                    if (errorMessage.indexOf("Cannot find contract") == -1) {
+                    if (errorMessage.indexOf("Cannot find contract") != -1) {
                         ns.print(notice); // Still log it to the terminal in case we're debugging a fake contract.
                         notice = null;
                     }
                 }
             } else {
+                failureCount++;
                 notice = `WARNING: No solver available for contract type "${contractInfo.type}"`;
             }
             if (notice) {

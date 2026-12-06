@@ -48,8 +48,8 @@ export async function main(ns) {
 
         ns.print(`${hackableServers.length} not-owned servers on the network.`);
         ns.print(`${hackableServers.filter(s => dictRootAccess[s]).length} servers are currently rooted.`);
-        ns.print(`${hackableServers.filter(s => myHackingLevel > dictRequiredHackingLevels[s]).length} servers are within our hack level (${myHackingLevel}).`);
-        ns.print(`${hackableServers.filter(s => myHackingLevel > dictRequiredHackingLevels[s] && dictRootAccess[s]).length} rooted servers are within our hack level (${myHackingLevel})`);
+        ns.print(`${hackableServers.filter(s => myHackingLevel >= dictRequiredHackingLevels[s]).length} servers are within our hack level (${myHackingLevel}).`);
+        ns.print(`${hackableServers.filter(s => myHackingLevel >= dictRequiredHackingLevels[s] && dictRootAccess[s]).length} rooted servers are within our hack level (${myHackingLevel})`);
 
         // Get the set of servers that do not yet have a backdoor installed
         let toBackdoor = await getNsDataThroughFile(ns,
@@ -62,7 +62,7 @@ export async function main(ns) {
 
         // Early exit condition if there are no servers we can currently backdoor
         ns.print(`${toBackdoor.filter(s => dictRootAccess[s]).length} of ${count} servers to backdoor are currently rooted.`);
-        toBackdoor = toBackdoor.filter(s => myHackingLevel > dictRequiredHackingLevels[s]);
+        toBackdoor = toBackdoor.filter(s => myHackingLevel >= dictRequiredHackingLevels[s]);
         ns.print(`${toBackdoor.length} of ${count} servers to backdoor are within our hack level (${myHackingLevel}).`);
         toBackdoor = toBackdoor.filter(s => dictRootAccess[s]);
         ns.print(`${toBackdoor.length} of ${count} servers to be backdoored are rooted and within our hack level (${myHackingLevel})`);

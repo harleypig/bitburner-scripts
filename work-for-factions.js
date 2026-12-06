@@ -334,11 +334,11 @@ async function mainLoop(ns) {
 
     // Strategy 3: Work for any megacorporations not yet completed to earn their faction invites. Once joined, we don't lose these factions on reset.
     let megacorpFactions = preferredCompanyFactionOrder.filter(f => !skipFactions.includes(f));
-    await workForAllMegacorps(ns, megacorpFactions, false);
+    await workForAllMegacorps(ns, megacorpFactions, options.o, options.o);
     if (scope <= 3 || breakToMainLoop()) return;
 
     // Strategy 4: Work for megacorps again, but this time also work for the company factions once the invite is earned
-    await workForAllMegacorps(ns, megacorpFactions, true);
+    await workForAllMegacorps(ns, megacorpFactions, true, options.o);
     if (scope <= 4 || breakToMainLoop()) return;
 
     // Strategies 5+ now work towards getting an invite to *all factions in the game*
@@ -468,7 +468,7 @@ async function earnFactionInvite(ns, factionName) {
         // Compare roughly how long it will take to train up our hacking stat
         (requiredHackByFaction[factionName] - player.skills.hacking) / hackHeuristic <
         // To the slowest time it will take to train up our deficient physical stats
-        Math.min(...deficientStats.map(s => (requiredCombatByFaction[factionName] - s.value) / crimeHeuristics[s.stat]))))
+        Math.max(...deficientStats.map(s => (requiredCombatByFaction[factionName] - s.value) / crimeHeuristics[s.stat]))))
         ns.print(`Ignoring combat requirement for ${factionName} as we are more likely to unlock them via hacking stats.`);
     else if (deficientStats.length > 0) {
         ns.print(`${reasonPrefix} you have insufficient combat stats. Need: ${requirement} of each, Have ` +
@@ -646,7 +646,7 @@ export async function crimeForKillsKarmaStats(ns, reqKills, reqKarma, reqStats, 
             if (await isValidInterruption(ns, currentWork)) return;
             if (lastCrime) {
                 log(ns, `Committing Crime "${lastCrime}" Interrupted. (Now: ${crimeType ?? currentWork.type}) Restarting...`, false, 'warning');
-                if (!options['no-tail-windows']) tail(ns); // Force a tail window open to help the user kill this script if they accidentally closed the tail window and don't want to keep doing crime
+                if (!options?.['no-tail-windows']) tail(ns); // Force a tail window open to help the user kill this script if they accidentally closed the tail window and don't want to keep doing crime
             }
             let focusArg = shouldFocus === undefined ? true : shouldFocus; // Only undefined if running as imported function
             crimeTime = await getNsDataThroughFile(ns, 'ns.singularity.commitCrime(ns.args[0], ns.args[1])', null, [crime, focusArg])
@@ -857,7 +857,7 @@ async function isValidInterruption(ns, currentWork = null) {
         wasGrafting = true;
     }
     // If bladeburner is currently active, but we do not yet have The Blade's Simulacrum, we may choose to we pause working.
-    else if (7 in dictSourceFiles && !hasSimulacrum && !options['no-bladeburner-check']) {
+    else if (dictSourceFiles && (6 in dictSourceFiles || 7 in dictSourceFiles) && !hasSimulacrum && !options?.['no-bladeburner-check']) {
         // Heuristic: If we're in a gang, its rep will give us access to most augs, we can take a break from working in favour of bladeburner progress
         //       Also, if we're done all "priority" work (scope >= 2), consider letting Bladeburner take over
         // TODO: Are there other situations we want to prioritize bladeburner over normal work? Perhaps if we're in a Bladeburner BN? (6 or 7)

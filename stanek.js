@@ -29,7 +29,7 @@ export function autocomplete(data, args) {
     return [];
 }
 
-let options, currentServer, maxCharges, idealReservedRam, chargeAttempts, sf4Level, shouldContinueForAug;
+let options, currentServer, maxCharges, chargeAttempts, sf4Level, shouldContinueForAug;
 
 /** Maximizes charge on stanek fragments based on current home RAM.
  * NOTE: You should have no other scripts running on home while you do this to get the best peak charge possible
@@ -54,7 +54,6 @@ export async function main(ns) {
 
     currentServer = await getNsDataThroughFile(ns, `ns.getHostname()`);
     maxCharges = options['max-charges']; // Don't bother adding charges beyond this amount
-    idealReservedRam = 32; // Reserve this much RAM, if it wouldnt make a big difference anyway. Leaves room for other temp-scripts to spawn.
     let startupScript = options['on-startup-script'];
     let startupArgs = unEscapeArrayArgs(options['on-startup-script-args']);
     if (startupScript) {
@@ -178,7 +177,7 @@ async function tryChargeAllFragments(ns, fragmentsToCharge) {
     // Charge each fragment one at a time
     for (const fragment of fragmentsToCharge) {
         let availableRam = ns.getServerMaxRam(currentServer) - ns.getServerUsedRam(currentServer);
-        let reservedRam = (idealReservedRam / availableRam < 0.05) ? options['reserved-ram-ideal'] : options['reserved-ram'];
+        let reservedRam = (options['reserved-ram-ideal'] / availableRam < 0.05) ? options['reserved-ram-ideal'] : options['reserved-ram'];
         const threads = Math.floor((availableRam - reservedRam) / 2.0);
         if (threads <= 0) {
             log(ns, `WARNING: Insufficient free RAM on ${currentServer} to charge Stanek ` +
