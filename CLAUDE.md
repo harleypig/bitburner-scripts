@@ -63,7 +63,7 @@ Run them from `tests/` (written and run with Node 24):
 ```bash
 cd tests
 npm ci      # once; installs esbuild and the TypeScript compiler
-npm test
+node --test
 ```
 
 The first run clones the game source at the pinned tag into
