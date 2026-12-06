@@ -36,4 +36,18 @@ Inside that repository, at the tag:
 The game finds API-break matches by text search, so a deprecated name inside
 commented-out code still triggers the warning.
 
+## Working rules
+
+- **Nothing goes upstream unless explicitly requested.** This is a fork of
+  `alainbryden/bitburner-scripts`. Do not open issues or pull requests
+  there, and do not suggest it for routine fixes; upstream takes only
+  significant changes. Fixes land on this fork's `harleypig` branch, which
+  is its default. `gh` targets the fork's parent by default, so pass
+  `--repo harleypig/bitburner-scripts --base harleypig` when opening a pull
+  request.
+- **No CI.** This repository does not use CI and will not. Do not propose
+  or scaffold it, do not wait on checks, and do not report its absence as a
+  gap. Verification is local (for example `node --check`, and auditing `ns`
+  calls against the definitions above) plus a run in the game.
+
 [game]: https://github.com/bitburner-official/bitburner-src
