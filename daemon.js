@@ -1048,7 +1048,8 @@ export async function main(ns) {
         // Get the information about the relative profitability of each server (affects targetting order)
         const pid = await exec(ns, getFilePath('analyze-hack.js'), null, null, '--all', '--silent');
         await waitForProcessToComplete_Custom(ns, getHomeProcIsAlive(ns), pid);
-        const analyzeHackResult = dictServerProfitInfo = ns.read('/Temp/analyze-hack.txt');
+        const analyzeHackResult = ns.read('/Temp/analyze-hack.txt');
+        dictServerProfitInfo = undefined;
         if (!analyzeHackResult)
             log(ns, "WARNING: analyze-hack info unavailable. Will use fallback approach.");
         else
@@ -1102,7 +1103,7 @@ export async function main(ns) {
         getMinSecurity() { return dictServerMinSecurityLevels[this.name] ?? 0; } // Servers not in our dictionary were purchased, and so undefined is okay
         getMaxMoney() { return dictServerMaxMoney[this.name] ?? 0; }
         getMoneyPerRamSecond() { return dictServerProfitInfo ? dictServerProfitInfo[this.name]?.gainRate ?? 0 : (dictServerMaxMoney[this.name] ?? 0); }
-        getExpPerSecond() { return dictServerProfitInfo ? dictServerProfitInfo[this.name]?.expRate ?? 0 : (1 / dictServerMinSecurityLevels[this.name] ?? 0); }
+        getExpPerSecond() { return dictServerProfitInfo ? dictServerProfitInfo[this.name]?.expRate ?? 0 : ((1 / dictServerMinSecurityLevels[this.name]) || 0); }
         getMoney() { return this.ns.getServerMoneyAvailable(this.name); }
         getSecurity() { return this.ns.getServerSecurityLevel(this.name); }
         canCrack() { return ownedCracks.length >= this.portsRequired; }
@@ -1464,7 +1465,7 @@ export async function main(ns) {
         const silentMisfires = options['silent-misfires'] ||
             // Must disable misfire alerts in BNs where hack income is disabled because the money gained will always return 0
             (toolName == "hack" && (bitNodeMults.ScriptHackMoneyGain * bitNodeMults.ScriptHackMoney == 0));
-        if (["hack", "grow"].includes(toolName)) // Push an arg used by remote hack/grow tools to determine whether it should manipulate the stock market
+        if (["hack", "grow", "manualhack"].includes(toolName)) // Push an arg used by remote hack/grow tools to determine whether it should manipulate the stock market
             args.push(stockMode && (toolName == "hack" && shouldManipulateHack[target] || toolName == "grow" && shouldManipulateGrow[target]) ? 1 : 0);
         args.push(overrideSilentMisfires ?? (silentMisfires ? 1 : 0)); // Optional arg to disable toast warnings about e.g. a failed hack or early grow/weaken
         args.push(allowLooping && loopingMode ? 1 : 0); // Argument to indicate whether the cycle should loop perpetually
@@ -2087,7 +2088,7 @@ export async function main(ns) {
 
     /** @param {Server} server **/
     function addServer(ns, server, verbose) {
-        if (verbose) log(ns, `Adding a new server to all lists: ${server}`);
+        if (verbose) log(ns, `Adding a new server to all lists: ${server.name}`);
         _allServers.push(server);
         if (server.name == daemonHost)
             homeServer = server;

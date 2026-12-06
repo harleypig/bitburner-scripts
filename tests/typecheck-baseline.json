@@ -1,12 +1,1 @@
-{
-    "Remote/manualhack-target.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.": 1,
-    "Remote/manualhack-target.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.": 1,
-    "casino.js: TS2345: Argument of type 'number' is not assignable to parameter of type 'boolean'.": 1,
-    "daemon.js: TS2322: Type 'string' is not assignable to type '{ [serverName: string]: { gainRate: number; expRate: number; }; }'.": 1,
-    "daemon.js: TS2869: Right operand of ?? is unreachable because the left operand is never nullish.": 1,
-    "faction-manager.js: TS2362: The left-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.": 1,
-    "faction-manager.js: TS2363: The right-hand side of an arithmetic operation must be of type 'any', 'number', 'bigint' or an enum type.": 1,
-    "kill-all-scripts.js: TS2365: Operator '>' cannot be applied to types 'ProcessInfo[]' and 'number'.": 1,
-    "run-command.js: TS2367: This comparison appears to be unintentional because the types 'ScriptArg[]' and 'boolean' have no overlap.": 1,
-    "stanek.js: TS2355: A function whose declared type is neither 'undefined', 'void', nor 'any' must return a value.": 1
-}
+{}

@@ -75,7 +75,8 @@ export async function main(ns) {
             await click(btnUnfocus); // Click the button that should let us take back focus and return to the casino
             // Now we should confirm that we're no longer doing focus work (that the click above worked) by recursing.
             retries--; // Decrement "retries" each time we discover we're still on the focus screen.
-            return await checkStillAtCasino(retries <= 0, retries); // If out of retries, throw error on next failure
+            await checkForStolenFocus(retries <= 0, retries, silent); // If out of retries, throw error on next failure
+            return true;
         }
 
         /** Helper function to detect if we're still at the casino (returns true) or if we've left.
@@ -89,7 +90,7 @@ export async function main(ns) {
             let stillAtCasino = await tryfindElement("//h4[text()='Iker Molina Casino']", silent ? 3 : 10);
             if (stillAtCasino) return true; // All seems good, nothing is stealing focus
             // If we're not still at the casino, see if we are on the "focus" (work/study/training) screen
-            const focusWasStolen = await checkForStolenFocus(throwError, silent ? 3 : 1);
+            const focusWasStolen = await checkForStolenFocus(throwError, silent ? 3 : 1, silent);
             // If we aren't meant to log a warning, or focus was stolen (which has now been deal with) we can return
             if (focusWasStolen || silent)
                 return false; // Do not log a warning
@@ -114,7 +115,7 @@ export async function main(ns) {
                 const kickedOut = await tryfindElement("//span[contains(text(), 'Alright cheater get out of here')]", retries);
                 if (kickedOut !== null) return true; // Success: We've been kicked out
                 // If there are any other modals, they may need to be closed before we can see the kicked out alert.
-                let closeModal = await tryfindElement("//button[contains(@class,'closeButton')]", retries);
+                closeModal = await tryfindElement("//button[contains(@class,'closeButton')]", retries);
                 if (!closeModal) break; // There appears to be no other modals blocking in the way
                 log(ns, "Found a modal that needs to be closed.")
                 await click(closeModal); // Click the close button on this modal so we can see others behind it
@@ -352,8 +353,7 @@ export async function main(ns) {
                         // Keep tabs of our best winnings, and save the game each time we top it
                         if (netWinnings > peakWinnings) {
                             peakWinnings = netWinnings
-                            if (netWinnings > 0)
-                                if (saveSleepTime) await ns.sleep(saveSleepTime);
+                            if (saveSleepTime) await ns.sleep(saveSleepTime);
                             await click(btnSaveGame); // Save if we won
                             if (saveSleepTime) await ns.sleep(saveSleepTime);
                         }

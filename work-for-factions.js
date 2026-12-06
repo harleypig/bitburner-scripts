@@ -1079,7 +1079,7 @@ async function detectBestFactionWork(ns, factionName) {
 
 /** @param {NS} ns
  *  @param {Array<string>} megacorpFactionsInPreferredOrder - The list of all corporate factions to work for, sorted in the order they should be worked for
- *  @param {Array<string>} megacorpFactionsInPreferredOrder - The list of all corporate factions, sorted in the order they should be worked for
+ *  @param {boolean} [alsoWorkForCompanyFactions] - Also grind reputation with the company factions once their invites are earned
  *  @param {boolean} [oneCompanyFactionAtATime]
  * */
 export async function workForAllMegacorps(ns, megacorpFactionsInPreferredOrder, alsoWorkForCompanyFactions, oneCompanyFactionAtATime) {

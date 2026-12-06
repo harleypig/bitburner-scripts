@@ -194,7 +194,7 @@ export async function main(ns) {
     async function persistConfigChanges(ns) {
         // Because we cannot pass args to "install" and "destroy" functions, we write them to disk to override defaults
         const changedArgs = argsSchema
-            .filter(a => JSON.stringify(options[a[0]], jsonReplacer) != JSON.stringify(a[1]), jsonReplacer)
+            .filter(a => JSON.stringify(options[a[0]], jsonReplacer) != JSON.stringify(a[1], jsonReplacer))
             .map(a => [a[0], options[a[0]]]);
         // Fix Bug #237 - do not overwrite the config file if one of the arguments provided is of the wrong type
         // This is a copy of new code in helpers.js which generates warnings, but otherwise ignores the errors.
@@ -810,7 +810,7 @@ export async function main(ns) {
 
     /** Retrieves the last faction manager output file, parses, and provides type-hints for it.
      * @returns {{ installed_augs: string[], installed_count: number, installed_count_nf: number, installed_count_ex_nf: number,
-     *             owned_augs: string[], owned_count: number, owned_count_nf: number, owned_count_ex_nf: number,
+     *             purchased_augs: string[], purchased_count: number, purchased_count_nf: number, purchased_count_ex_nf: number,
      *             awaiting_install_augs: string[], awaiting_install_count: number, awaiting_install_count_nf: number, awaiting_install_count_ex_nf: number,
      *             affordable_augs: string[], affordable_count: number, affordable_count_nf: number, affordable_count_ex_nf: number,
      *             total_rep_cost: number, total_aug_cost: number, unpurchased_count: number }} */
@@ -974,7 +974,7 @@ export async function main(ns) {
      * @param {NS} ns
      * @param {Player} player
      * @param {{ installed_augs: string[], installed_count: number, installed_count_nf: number, installed_count_ex_nf: number,
-     *           owned_augs: string[], owned_count: number, owned_count_nf: number, owned_count_ex_nf: number,
+     *           purchased_augs: string[], purchased_count: number, purchased_count_nf: number, purchased_count_ex_nf: number,
      *           awaiting_install_augs: string[], awaiting_install_count: number, awaiting_install_count_nf: number, awaiting_install_count_ex_nf: number,
      *           affordable_augs: string[], affordable_count: number, affordable_count_nf: number, affordable_count_ex_nf: number,
      *           total_rep_cost: number, total_aug_cost: number, unpurchased_count: number }} facmanOutput
