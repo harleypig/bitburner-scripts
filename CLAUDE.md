@@ -62,7 +62,7 @@ Run them from `tests/` (written and run with Node 24):
 
 ```bash
 cd tests
-npm ci      # once; installs esbuild, the only dependency
+npm ci      # once; installs esbuild and the TypeScript compiler
 npm test
 ```
 
@@ -81,8 +81,9 @@ once per clone. The linter hooks run from container images, so they need
 Docker.
 
 `.pre-commit-config-fix.yaml` holds the hooks that modify files (whitespace
-fixes, Biome formatting and safe lint fixes, markdownlint fixes). It is
-never installed; run it by hand:
+fixes, Biome formatting and safe lint fixes, markdownlint and spelling
+fixes). It only ever touches our own files, never upstream's. It is never
+installed; run it by hand:
 
 ```bash
 pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
@@ -105,7 +106,13 @@ in two tiers:
 **markdownlint** checks Markdown, configured in `.markdownlint.json`.
 `README.md` is upstream's and is excluded.
 
-Two things are tested, both against the game's own source:
+**typos** spell-checks our own files. Upstream's scripts and README are
+excluded; their misspellings are left as upstream wrote them.
+
+No secret scanner is used, by decision: this repository is only for the
+game.
+
+Three things are tested, all against the game's own source:
 
 - **API conformance** (`api-conformance.test.mjs`): every `ns.*` reference
   in every script exists and is not deprecated in
@@ -116,6 +123,14 @@ Two things are tested, both against the game's own source:
   judged by the game's answer checkers, and every contract type the game
   has must have a solver. Contracts are random, so a failure prints the
   data that caused it.
+
+- **Type check** (`typecheck.test.mjs`): the TypeScript compiler checks the
+  scripts' JSDoc types against the game's definitions, which catches wrong
+  arguments and misused return values. Upstream's scripts already have
+  several hundred such errors, recorded in `typecheck-baseline.json`. The
+  test fails on an error that is not in the baseline, and on a baseline
+  entry that no longer occurs. After fixing errors or pulling from upstream,
+  run `npm run typecheck:update` in `tests/` and review the diff.
 
 Not tested: anything that needs a running game. That covers what an API
 call returns, script orchestration, timing and RAM use. A passing run does
