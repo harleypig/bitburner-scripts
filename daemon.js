@@ -1536,8 +1536,6 @@ export async function main(ns) {
 
         const scheduleObject = {
             batchNumber: batchNumber,
-            batchStart: batchTiming.batchStart,
-            batchFinish: hackOnly ? batchTiming.hackEnd : batchTiming.secondWeakenEnd,
             scheduleItems: schedItems
         };
         return scheduleObject;
