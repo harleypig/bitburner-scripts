@@ -66,10 +66,24 @@ npm ci      # once; installs esbuild, the only dependency
 npm test
 ```
 
-The first run clones the game source at the pinned tag into `tests/.cache/`
-(about a minute, needs network); later runs take a couple of seconds. The
-tag is pinned in `tests/lib/game-source.mjs`. Change it there and in this
-file together when the targeted game version changes.
+The first run clones the game source at the pinned tag into
+`~/.cache/bitburner-scripts-tests/` (or under `$XDG_CACHE_HOME`), which
+takes about a minute and needs network; later runs, in any worktree, take a
+couple of seconds. The tag is pinned in `tests/lib/game-source.mjs`. Change
+it there and in this file together when the targeted game version changes.
+
+## Pre-commit
+
+`.pre-commit-config.yaml` runs on every commit and only checks: file
+hygiene, a guard against committing to `main`, and the tests above whenever
+a script or test file changes. Run `pre-commit install` once per clone.
+
+`.pre-commit-config-fix.yaml` holds the hooks that modify files (whitespace
+and end-of-file fixes). It is never installed; run it by hand:
+
+```bash
+pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
+```
 
 Two things are tested, both against the game's own source:
 

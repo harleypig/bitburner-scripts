@@ -1,0 +1,14 @@
+# Fix mode: run by hand, never installed as a git hook.
+#   pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
+# Same rev as .pre-commit-config.yaml; bump both files together.
+#
+# Prefer --files over --all-files: most scripts here come from upstream, and
+# rewriting their whitespace wholesale makes every later upstream pull
+# conflict.
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
+    hooks:
+      - id: end-of-file-fixer
+      - id: fix-byte-order-marker
+      - id: trailing-whitespace

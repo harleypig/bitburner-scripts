@@ -2,6 +2,7 @@
 // read the real API definitions and contract code instead of a copy of them.
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, renameSync, rmSync } from 'node:fs';
+import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -15,7 +16,9 @@ const testsDir = dirname(dirname(fileURLToPath(import.meta.url)));
 
 export const repoDir = dirname(testsDir);
 
-const cacheDir = join(testsDir, '.cache');
+// Outside the checkout, so every worktree of this repo shares one clone
+// instead of each fetching its own.
+const cacheDir = join(process.env.XDG_CACHE_HOME || join(homedir(), '.cache'), 'bitburner-scripts-tests');
 
 /** Path to a checkout of the game source at GAME_TAG, cloned on first use. */
 export function gameSourceDir() {
