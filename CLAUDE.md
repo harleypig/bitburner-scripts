@@ -51,6 +51,12 @@ commented-out code still triggers the warning.
   is its default. `gh` targets the fork's parent by default, so pass
   `--repo harleypig/bitburner-scripts --base harleypig` when opening a pull
   request.
+- **`git-pull.js` downloads from this fork.** By default it fetches the
+  `harleypig` branch of `harleypig/bitburner-scripts` and skips the `Temp/`,
+  `tests/` and `.github/` folders (its `--omit-folder` default). Pass
+  `--github`, `--repository` or `--branch` to download from somewhere else.
+  `README.md` is upstream's file, and its install instructions still name
+  upstream.
 - **No CI.** This repository does not use CI and will not. Do not propose
   or scaffold it, do not wait on checks, and do not report its absence as a
   gap. Verification is local (the tests below, and `node --check`) plus a
