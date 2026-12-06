@@ -74,7 +74,7 @@ async function runCommand(args) {
         write: (f, data) => {
             files[path(f)] = data;
         },
-        run: (f, _options, ...runArgs) => {
+        run: (_f, _options, ...runArgs) => {
             runs.push(runArgs);
             return 1;
         },
