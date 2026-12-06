@@ -31,7 +31,7 @@ function fakeNs(game, args = []) {
         read,
         write,
         ui: {
-            getGameInfo: () => ({ version: '3.0.2' }),
+            getGameInfo: () => ({ version: '3.0.2', versionNumber: 44 }),
             openTail: () => {},
             windowSize: () => [1600, 900],
             resizeTail: () => {},

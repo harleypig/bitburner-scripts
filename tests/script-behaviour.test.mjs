@@ -64,7 +64,7 @@ async function runCommand(args) {
     const path = (f) => f.replace(/^\//, '');
     const ns = {
         args,
-        ui: { getGameInfo: () => ({ version: '3.0.2' }) },
+        ui: { getGameInfo: () => ({ version: '3.0.2', versionNumber: 44 }) },
         print: () => {},
         tprint: () => {},
         disableLog: () => {},
