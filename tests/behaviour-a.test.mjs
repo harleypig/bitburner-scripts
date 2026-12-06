@@ -20,7 +20,7 @@ function fakeNs(game, overrides = {}) {
     const { runs, read, write, run } = tempScriptRunner(() => ({ ...game, ...ns }));
     const ns = {
         args: [],
-        ui: { getGameInfo: () => ({ version: '3.0.2' }) },
+        ui: { getGameInfo: () => ({ version: '3.0.2', versionNumber: 44 }) },
         print: (message) => {
             if (message.startsWith('ERROR')) errors.push(message);
         },
