@@ -16,7 +16,7 @@
             "formatter": { "indentWidth": 2 }
         },
         {
-            "includes": ["**/*.js"],
+            "includes": ["**/*.js", "!lib/**/*.js", "!minder.js"],
             "formatter": { "enabled": false },
             "assist": { "enabled": false },
             "linter": {
