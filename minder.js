@@ -4,6 +4,7 @@
 // it roots whatever the owned port openers can now open and launches any
 // service that is due.
 import { getConfiguration, log } from './helpers.js';
+import { CRAWLER_SCRIPT, DARKSCAPE_NAVIGATOR } from './lib/darknet.js';
 import {
     backdoorTargets,
     crackFromSnapshot,
@@ -15,9 +16,16 @@ import {
 
 const REFRESHER = 'refresh-network.js';
 
+/** Least time between two launches of the darknet crawler, should it exit. */
+export const DARKNET_RETRY_MS = 30000;
+
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['interval', 10000], // Milliseconds between loops
+    // Launch darknet-crawler.js once DarkscapeNavigator.exe is on home. A
+    // boolean flag cannot be switched off from the command line; set
+    // "darknet": false in minder.js.config.txt to keep the crawler off.
+    ['darknet', true],
 ];
 
 /**
@@ -40,8 +48,27 @@ export function backdoorWanted(ns) {
     return snapshot !== null && backdoorTargets(snapshot, ns.getHackingLevel()).length > 0;
 }
 
+//----------------------------------------------------------------------------
+/**
+ * Whether the darknet can be reached: the crawler's ns.dnet calls need
+ * DarkscapeNavigator.exe on home.
+ * @param {NS} ns
+ */
+export function darknetReachable(ns) {
+    // ICEBOX: 2026-12-08, #28 - singularity route deferred. Darknet access,
+    // DarkscapeNavigator, buy program, purchaseProgram, TOR router, BitNode
+    // 15, source file 15. The game also grants darknet access in BitNode 15
+    // or with its source file (hasDarknetAccess in darknetAuthUtils.ts), and
+    // Singularity can buy the program. Prefer those routes once the owner
+    // has them; until then only the program on home counts.
+    return ns.fileExists(DARKSCAPE_NAVIGATOR, 'home');
+}
+
 /** @type {Service[]} */
-export const services = [{ script: 'auto-backdoor.js', args: [], intervalMs: 30000, shouldRun: backdoorWanted }];
+export const services = [
+    { script: 'auto-backdoor.js', args: [], intervalMs: 30000, shouldRun: backdoorWanted },
+    { script: CRAWLER_SCRIPT, args: [], intervalMs: DARKNET_RETRY_MS, shouldRun: darknetReachable },
+];
 
 export function autocomplete(data) {
     data.flags(argsSchema);
@@ -105,6 +132,7 @@ export async function main(ns) {
 
     const lastAttempt = new Map();
     let starting = true;
+    const table = options.darknet ? services : services.filter((service) => service.script !== CRAWLER_SCRIPT);
 
     while (true) {
         // Taken first so a request made before startup is not run twice.
@@ -130,7 +158,7 @@ export async function main(ns) {
             for (const server of rooted) log(ns, `SUCCESS: Rooted ${server.hostname}.`, true);
         }
 
-        launchDueServices(ns, services, lastAttempt, Date.now());
+        launchDueServices(ns, table, lastAttempt, Date.now());
 
         await ns.sleep(Number(options.interval));
     }

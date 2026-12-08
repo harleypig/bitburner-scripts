@@ -1,15 +1,18 @@
-// Drives darknet-crawler.js and darknet-loot.js under Node against a fake
-// darknet. Whether the game's darknet behaves as the fake does, and whether
-// a crack or a copy works there, can only be seen in the game.
+// Drives darknet-crawler.js, darknet-loot.js and minder.js's darknet service
+// under Node against a fake darknet. Whether the game's darknet behaves as
+// the fake does, and whether a crack or a copy works there, can only be seen
+// in the game.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { fakeDarknet, stop } from './lib/fake-darknet.mjs';
+import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
 const crawler = await import(join(repoDir, 'darknet-crawler.js'));
 const loot = await import(join(repoDir, 'darknet-loot.js'));
+const minder = await import(join(repoDir, 'minder.js'));
 const { CRAWLER_FILES, DETAILS_FILE, LOOT_SCRIPT, MIGRATE_SCRIPT, PHISH_SCRIPT, STASIS_SCRIPT, TREE_FILE } =
     await import(join(repoDir, 'lib', 'darknet.js'));
 
@@ -256,4 +259,54 @@ test('childArgs passes a copy the same flags with its own server password', () =
         '--self-password',
         'new',
     ]);
+});
+
+/**
+ * Runs minder's main for one loop and returns what it launched.
+ * @param {object} opts
+ * @param {string[]} [opts.programs] on home
+ * @param {Record<string, string>} [opts.files] on home
+ */
+async function minderLaunches({ programs = [], files = {} } = {}) {
+    const { ns: networkNs } = fakeNetwork({ home: { links: [], rooted: true, ours: true, maxRam: 8 } }, programs, {
+        files,
+    });
+    const runs = [];
+    const ns = {
+        ...networkNs,
+        args: [],
+        getScriptName: () => 'minder.js',
+        flags: (schema) => ({ ...Object.fromEntries(schema), _: [] }),
+        disableLog: () => {},
+        print: () => {},
+        tprint: () => {},
+        toast: () => {},
+        isRunning: () => false,
+        run: (script) => {
+            runs.push(script);
+            return 7;
+        },
+        sleep: async () => {
+            throw stop;
+        },
+    };
+
+    await assert.rejects(minder.main(ns), stop);
+
+    return runs.filter((script) => script !== 'refresh-network.js');
+}
+
+test('minder launches the crawler only once DarkscapeNavigator.exe is on home and its darknet flag is on', async () => {
+    assert.deepEqual(await minderLaunches(), [], 'no navigator');
+
+    assert.deepEqual(await minderLaunches({ programs: ['DarkscapeNavigator.exe'] }), ['darknet-crawler.js']);
+
+    assert.deepEqual(
+        await minderLaunches({
+            programs: ['DarkscapeNavigator.exe'],
+            files: { 'minder.js.config.txt': JSON.stringify({ darknet: false }) },
+        }),
+        [],
+        'darknet switched off',
+    );
 });
