@@ -1,0 +1,230 @@
+// Drives netmap.js's row building, auto-backdoor.js and lib/terminal.js under
+// Node. The Terminal is a fake `document` holding a fake `#terminal-input`
+// whose React handlers record what is typed; whether the real game reacts to
+// them can only be seen in the game.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { fakeNetwork } from './lib/fake-network.mjs';
+import { repoDir } from './lib/game-source.mjs';
+
+const { networkRows, rootStatus } = await import(join(repoDir, 'netmap.js'));
+const autoBackdoor = await import(join(repoDir, 'auto-backdoor.js'));
+const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'lib', 'snapshot.js'));
+const { terminalState, typeCommand } = await import(join(repoDir, 'lib', 'terminal.js'));
+
+/**
+ * @param {Partial<import('../lib/snapshot.js').ServerRecord>} fields
+ */
+function record(fields) {
+    return {
+        parent: 'home',
+        route: '',
+        portsNeeded: 0,
+        hackLevelNeeded: 1,
+        maxMoney: 0,
+        minSecurity: 1,
+        maxRam: 0,
+        rooted: false,
+        backdoored: false,
+        ours: false,
+        ...fields,
+    };
+}
+
+/** home ─ n00dles ─ CSEC, home ─ foodnstuff, home ─ pserv-0. */
+function snapshot() {
+    return {
+        version: 1,
+        takenAt: 0,
+        openers: ['BruteSSH.exe'],
+        servers: [
+            record({ hostname: 'home', parent: null, route: 'home', rooted: true, ours: true, maxRam: 8 }),
+            record({ hostname: 'n00dles', route: 'home;connect n00dles', rooted: true, maxRam: 4, maxMoney: 70000 }),
+            record({ hostname: 'foodnstuff', route: 'home;connect foodnstuff', portsNeeded: 1, hackLevelNeeded: 10 }),
+            record({ hostname: 'pserv-0', route: 'home;connect pserv-0', rooted: true, ours: true, maxRam: 16 }),
+            record({
+                hostname: 'CSEC',
+                parent: 'n00dles',
+                route: 'home;connect n00dles;connect CSEC',
+                portsNeeded: 3,
+                hackLevelNeeded: 54,
+            }),
+        ],
+    };
+}
+
+/**
+ * Installs a fake Terminal input as the page's `document` for one test.
+ * @param {import('node:test').TestContext} t
+ * @param {object} opts
+ * @param {boolean} [opts.present] whether the Terminal page is showing
+ * @param {boolean} [opts.disabled]
+ * @param {number} [opts.busyPolls] how many checks the input stays disabled after Enter
+ */
+function fakeTerminal(t, { present = true, disabled = false, busyPolls = 2 } = {}) {
+    const typed = [];
+    let busyLeft = 0;
+    const input = {
+        value: '',
+        get disabled() {
+            if (busyLeft > 0) {
+                busyLeft--;
+                return true;
+            }
+            return disabled;
+        },
+        __reactFiber$abc: {},
+        __reactProps$abc: {
+            onChange: ({ target }) => assert.equal(target, input),
+            onKeyDown: ({ key }) => {
+                if (key === 'Enter') typed.push(input.value);
+                busyLeft = busyPolls;
+            },
+        },
+    };
+    const page = { present };
+
+    globalThis.document = { getElementById: (id) => (page.present && id === 'terminal-input' ? input : null) };
+    t.after(() => {
+        delete globalThis.document;
+    });
+
+    return { typed, page };
+}
+
+test('rows draw the tree like scan.js, home first and each server under its parent', () => {
+    const rows = networkRows(snapshot(), 20);
+
+    assert.deepEqual(
+        rows.map((r) => r.tree + r.hostname),
+        ['home', '┣ n00dles', '┃ ┗ CSEC', '┣ foodnstuff', '┗ pserv-0'],
+    );
+});
+
+test('each row says where the server stands, and ours say only their RAM', () => {
+    const rows = Object.fromEntries(networkRows(snapshot(), 20).map((r) => [r.hostname, r]));
+
+    assert.equal(rows.n00dles.details, 'rooted  lvl 1/20  4 GB  $70.000k');
+    assert.match(rows.foodnstuff.details, /^crack now {2}lvl 10\/20 /);
+    assert.match(rows.CSEC.details, /^needs 2 more {2}lvl 54\/20 /);
+    assert.equal(rows['pserv-0'].details, '16 GB');
+    assert.equal(rows.home.details, '8 GB');
+});
+
+test('the root status counts the openers still missing', () => {
+    assert.equal(rootStatus(record({ rooted: true, portsNeeded: 5 }), 0), 'rooted');
+    assert.equal(rootStatus(record({ portsNeeded: 2 }), 2), 'crack now');
+    assert.equal(rootStatus(record({ portsNeeded: 5 }), 2), 'needs 3 more');
+});
+
+test('a backdoor link appears only where the game would accept a backdoor', () => {
+    const rows = Object.fromEntries(networkRows(snapshot(), 20).map((r) => [r.hostname, r.backdoorCommand]));
+
+    assert.deepEqual(rows, {
+        home: null,
+        n00dles: 'home;connect n00dles;backdoor',
+        CSEC: null,
+        foodnstuff: null,
+        'pserv-0': null,
+    });
+});
+
+test('typing goes through the input only when the Terminal is idle', (t) => {
+    const { typed, page } = fakeTerminal(t, { busyPolls: 1 });
+
+    assert.equal(terminalState(), 'idle');
+    assert.equal(typeCommand('home;connect n00dles'), true);
+    assert.equal(typeCommand('ls'), false, 'the input is disabled while the line runs');
+
+    page.present = false;
+
+    assert.equal(terminalState(), 'missing');
+    assert.equal(typeCommand('ls'), false);
+    assert.deepEqual(typed, ['home;connect n00dles']);
+});
+
+/**
+ * Runs auto-backdoor.js once.
+ * @param {object} opts
+ * @param {object | null} [opts.snap] the snapshot on file; null for none
+ * @param {number} [opts.hackLevel]
+ */
+async function runAutoBackdoor({ snap = snapshot(), hackLevel = 20 } = {}) {
+    const files = snap === null ? {} : { [SNAPSHOT_FILE]: JSON.stringify(snap) };
+    const { ns: networkNs } = fakeNetwork({}, [], { files, hackLevel });
+    const printed = [];
+    let sleeps = 0;
+    const ns = {
+        ...networkNs,
+        getHackTime: () => 4000,
+        print: (msg) => printed.push(msg),
+        sleep: async () => {
+            sleeps++;
+        },
+    };
+
+    await autoBackdoor.main(ns);
+
+    return { printed, sleeps, refreshAsked: Boolean(files[REFRESH_REQUEST_FILE]) };
+}
+
+test('auto-backdoor types the route, backdoor and home, waits for the line, then asks for a refresh', async (t) => {
+    const { typed } = fakeTerminal(t, { busyPolls: 3 });
+
+    const { sleeps, refreshAsked } = await runAutoBackdoor();
+
+    assert.deepEqual(typed, ['home;connect n00dles;backdoor;home']);
+    assert.equal(sleeps, 4, 'three checks while busy, then idle');
+    assert.equal(refreshAsked, true);
+});
+
+test('auto-backdoor keeps waiting while the Terminal page is away', async (t) => {
+    const { typed } = fakeTerminal(t, { busyPolls: 0 });
+    let lookups = 0;
+    const realGet = globalThis.document.getElementById;
+
+    // The first lookup is the typing; the next two find another page showing.
+    globalThis.document.getElementById = (id) => (++lookups === 2 || lookups === 3 ? null : realGet(id));
+
+    const { sleeps, refreshAsked } = await runAutoBackdoor();
+
+    assert.equal(typed.length, 1);
+    assert.equal(sleeps, 3, 'two checks find no Terminal, the third finds it idle');
+    assert.equal(refreshAsked, true);
+});
+
+test('auto-backdoor gives up waiting at a quarter of the hack time plus a margin', async (t) => {
+    fakeTerminal(t, { busyPolls: 1e9 });
+
+    const { sleeps, refreshAsked } = await runAutoBackdoor();
+
+    assert.equal(sleeps, (4000 / 4 + 5000) / 250);
+    assert.equal(refreshAsked, true);
+});
+
+test('auto-backdoor types nothing into a busy or hidden Terminal', async (t) => {
+    const { typed, page } = fakeTerminal(t, { disabled: true });
+
+    const busy = await runAutoBackdoor();
+
+    page.present = false;
+
+    const hidden = await runAutoBackdoor();
+
+    assert.deepEqual(typed, []);
+    assert.equal(busy.refreshAsked || hidden.refreshAsked, false);
+    assert.match(hidden.printed.at(-1), /Terminal is not showing or is busy/);
+});
+
+test('auto-backdoor does nothing without a snapshot or a target', async (t) => {
+    const { typed } = fakeTerminal(t);
+
+    const none = await runAutoBackdoor({ snap: null });
+    const lowLevel = await runAutoBackdoor({ hackLevel: 0 });
+
+    assert.deepEqual(typed, []);
+    assert.match(none.printed[0], /no network snapshot/);
+    assert.match(lowLevel.printed[0], /No server is ready/);
+});

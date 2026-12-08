@@ -1,8 +1,19 @@
 // Supervisor for a fresh game or a freshly destroyed bitnode: no singularity,
-// no source files, a small home. Each loop it roots whatever has become
-// crackable and launches any service that is due.
+// no source files, a small home. It works from the network snapshot, which
+// refresh-network.js writes, so it pays for no scanning of its own. Each loop
+// it roots whatever the owned port openers can now open and launches any
+// service that is due.
 import { getConfiguration, log } from './helpers.js';
-import { crackNetwork } from './lib/Server.js';
+import {
+    backdoorTargets,
+    crackFromSnapshot,
+    ownedOpenerPrograms,
+    readSnapshot,
+    takeRefreshRequest,
+    writeSnapshot,
+} from './lib/snapshot.js';
+
+const REFRESHER = 'refresh-network.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
@@ -18,8 +29,19 @@ const argsSchema = [
  * @property {(ns: NS) => boolean} shouldRun checked only once it is due
  */
 
-/** Empty until the first services are chosen. @type {Service[]} */
-export const services = [];
+//----------------------------------------------------------------------------
+/**
+ * Whether the snapshot holds a server auto-backdoor.js would take.
+ * @param {NS} ns
+ */
+export function backdoorWanted(ns) {
+    const snapshot = readSnapshot(ns);
+
+    return snapshot !== null && backdoorTargets(snapshot, ns.getHackingLevel()).length > 0;
+}
+
+/** @type {Service[]} */
+export const services = [{ script: 'auto-backdoor.js', args: [], intervalMs: 30000, shouldRun: backdoorWanted }];
 
 export function autocomplete(data) {
     data.flags(argsSchema);
@@ -57,6 +79,22 @@ export function launchDueServices(ns, table, lastAttempt, now) {
 }
 
 //----------------------------------------------------------------------------
+/**
+ * Runs the refresher and waits for it to exit.
+ * @param {NS} ns
+ */
+async function refreshSnapshot(ns) {
+    const pid = ns.run(REFRESHER);
+
+    if (pid === 0) {
+        log(ns, `WARNING: Could not launch ${REFRESHER} to refresh the network snapshot.`, true);
+        return;
+    }
+
+    while (ns.isRunning(pid)) await ns.sleep(100);
+}
+
+//----------------------------------------------------------------------------
 /** @param {NS} ns */
 export async function main(ns) {
     const options = getConfiguration(ns, argsSchema);
@@ -66,9 +104,31 @@ export async function main(ns) {
     ns.disableLog('ALL');
 
     const lastAttempt = new Map();
+    let starting = true;
 
     while (true) {
-        for (const server of crackNetwork(ns)) log(ns, `SUCCESS: Rooted ${server.hostname}.`, true);
+        // Taken first so a request made before startup is not run twice.
+        const asked = takeRefreshRequest(ns);
+
+        if (asked || starting || readSnapshot(ns) === null) await refreshSnapshot(ns);
+
+        starting = false;
+
+        const snapshot = readSnapshot(ns);
+
+        if (snapshot === null) {
+            log(ns, 'WARNING: There is no network snapshot, so nothing was cracked.');
+        } else {
+            const programs = ownedOpenerPrograms(ns);
+            const rooted = crackFromSnapshot(ns, snapshot, programs);
+
+            if (rooted.length > 0 || programs.join() !== snapshot.openers.join()) {
+                snapshot.openers = programs;
+                writeSnapshot(ns, snapshot);
+            }
+
+            for (const server of rooted) log(ns, `SUCCESS: Rooted ${server.hostname}.`, true);
+        }
 
         launchDueServices(ns, services, lastAttempt, Date.now());
 

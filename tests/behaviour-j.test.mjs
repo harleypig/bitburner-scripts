@@ -7,7 +7,8 @@ import { test } from 'node:test';
 import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const { Server, crackNetwork, discoverNetwork, ownedPortOpeners } = await import(join(repoDir, 'lib', 'Server.js'));
+const { Server, crackNetwork, discoverNetwork } = await import(join(repoDir, 'lib', 'Server.js'));
+const { ownedOpenerPrograms } = await import(join(repoDir, 'lib', 'snapshot.js'));
 
 /** home links to two servers that link to each other, and on to a third. */
 function network() {
@@ -43,10 +44,7 @@ test('the queries report what the game holds for the server', () => {
 test('only the port openers on home are owned', () => {
     const { ns } = fakeNetwork(network(), ['NUKE.exe', 'relaySMTP.exe', 'BruteSSH.exe']);
 
-    assert.deepEqual(
-        ownedPortOpeners(ns).map((opener) => opener.program),
-        ['BruteSSH.exe', 'relaySMTP.exe'],
-    );
+    assert.deepEqual(ownedOpenerPrograms(ns), ['BruteSSH.exe', 'relaySMTP.exe']);
 });
 
 test('enough openers: ports are opened, then the server is nuked', () => {
