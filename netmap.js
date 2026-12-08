@@ -13,9 +13,10 @@ const argsSchema = [
 const WINDOW_WIDTH = 640;
 const WINDOW_HEIGHT = 520;
 
-const ROOTED_COLOUR = '#4f8a4f';
+const ROOTED_COLOUR = '#6f3';
 const UNROOTED_COLOUR = '#080';
 const BACKDOOR_COLOUR = '#0ff';
+const LOCKED_BACKDOOR_COLOUR = '#666';
 
 /**
  * One line of the tree.
@@ -24,6 +25,7 @@ const BACKDOOR_COLOUR = '#0ff';
  * @property {string} tree the branch drawing before the name
  * @property {string} route
  * @property {string | null} backdoorCommand null when no backdoor is possible
+ * @property {boolean} backdoorLocked rooted and not backdoored, but below its level
  * @property {boolean} rooted
  * @property {string} details everything after the name
  */
@@ -75,6 +77,7 @@ export function networkRows(snapshot, hackLevel) {
             tree: indent + branch,
             route: server.route,
             backdoorCommand: canBackdoor(server, hackLevel) ? `${server.route};backdoor` : null,
+            backdoorLocked: canBackdoor(server, Number.POSITIVE_INFINITY) && !canBackdoor(server, hackLevel),
             rooted: server.rooted,
             details: facts.filter((fact) => fact !== null).join('  '),
         });
@@ -110,8 +113,30 @@ export function draw(ns, rows) {
     const React = /** @type {any} */ (globalThis).React;
     const link = { cursor: 'pointer', textDecoration: 'underline' };
 
-    const lines = rows.map((row) =>
-        React.createElement(
+    const backdoorPart = (row) => {
+        if (row.backdoorCommand !== null) {
+            return React.createElement(
+                'span',
+                { style: { ...link, color: BACKDOOR_COLOUR }, onClick: () => typeOrSay(ns, row.backdoorCommand) },
+                '[backdoor]',
+            );
+        }
+
+        if (row.backdoorLocked) {
+            return React.createElement(
+                'span',
+                { style: { color: LOCKED_BACKDOOR_COLOUR, textDecoration: 'line-through' } },
+                '[backdoor]',
+            );
+        }
+
+        return null;
+    };
+
+    const lines = rows.map((row) => {
+        const backdoor = backdoorPart(row);
+
+        return React.createElement(
             'div',
             { key: row.hostname },
             row.tree,
@@ -124,16 +149,10 @@ export function draw(ns, rows) {
                 row.hostname,
             ),
             row.details === '' ? null : `  ${row.details}`,
-            row.backdoorCommand === null ? null : '  ',
-            row.backdoorCommand === null
-                ? null
-                : React.createElement(
-                      'span',
-                      { style: { ...link, color: BACKDOOR_COLOUR }, onClick: () => typeOrSay(ns, row.backdoorCommand) },
-                      '[backdoor]',
-                  ),
-        ),
-    );
+            backdoor === null ? null : '  ',
+            backdoor,
+        );
+    });
 
     ns.printRaw(
         React.createElement(

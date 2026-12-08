@@ -147,12 +147,55 @@ test('only [backdoor] is the link; the space before it is outside', (t) => {
     assert.equal(n00dles[n00dles.indexOf(link) - 1], '  ');
 });
 
-test('a rooted name is dim green, an unrooted one keeps its green', (t) => {
-    const lines = drawn(t, networkRows(snapshot(), 20));
+/** The test snapshot with CSEC rooted below its level and foodnstuff backdoored. */
+function mixedSnapshot() {
+    const snap = snapshot();
+
+    for (const server of snap.servers) {
+        if (server.hostname === 'CSEC') server.rooted = true;
+        if (server.hostname === 'foodnstuff') Object.assign(server, { rooted: true, backdoored: true });
+    }
+
+    return snap;
+}
+
+/** The element in a drawn line whose only text is `[backdoor]`. */
+const backdoorPart = (parts) => parts.find((part) => part?.children?.[0] === '[backdoor]');
+
+test('every rooted name is bright green, whatever its backdoor, and an unrooted one keeps its green', (t) => {
+    const lines = drawn(t, networkRows(mixedSnapshot(), 20));
     const nameColour = (host) => lines[host][1].props.style.color;
 
-    assert.equal(nameColour('n00dles'), '#4f8a4f');
-    assert.equal(nameColour('foodnstuff'), '#080');
+    assert.equal(nameColour('foodnstuff'), '#6f3', 'backdoored');
+    assert.equal(nameColour('n00dles'), '#6f3', 'at its level');
+    assert.equal(nameColour('CSEC'), '#6f3', 'below its level');
+    assert.equal(nameColour('home'), '#6f3');
+
+    const unrooted = drawn(t, networkRows(snapshot(), 20));
+
+    assert.equal(unrooted.foodnstuff[1].props.style.color, '#080');
+});
+
+test('a rooted server below its level shows [backdoor] struck out and not clickable', (t) => {
+    const csec = drawn(t, networkRows(mixedSnapshot(), 20)).CSEC;
+    const part = backdoorPart(csec);
+
+    assert.ok(part, 'the struck-out text is exactly [backdoor]');
+    assert.equal(part.props.style.textDecoration, 'line-through');
+    assert.equal(part.props.onClick, undefined);
+    assert.notEqual(part.props.style.cursor, 'pointer');
+    assert.equal(csec[csec.indexOf(part) - 1], '  ');
+});
+
+test('at its level the link is live, and once backdoored it is gone', (t) => {
+    const lines = drawn(t, networkRows(mixedSnapshot(), 20));
+    const live = backdoorPart(lines.n00dles);
+
+    assert.equal(live.props.style.textDecoration, 'underline');
+    assert.equal(typeof live.props.onClick, 'function');
+    assert.equal(backdoorPart(lines.foodnstuff), undefined);
+    assert.equal(backdoorPart(lines['pserv-0']), undefined);
+    assert.equal(backdoorPart(lines.home), undefined);
 });
 
 test('the root status counts the openers still missing', () => {
