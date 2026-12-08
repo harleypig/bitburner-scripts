@@ -29,7 +29,7 @@ function darknet({ homePrograms = [], memoPrograms = [] } = {}) {
             darkweb: { links: ['gone-1', 'drop-1', 'mystery-1', 'stray-1', 'memo-1'], maxRam: 0, stationary: true },
             'gone-1': { links: ['darkweb'], offline: true },
             'drop-1': { links: ['darkweb'], modelId: 'Laika4', password: 'max', dropsOnAuth: true },
-            // A dog name the game never uses, so its solver runs out of guesses.
+            // A dog name the game never uses: the solver runs out.
             'stray-1': { links: ['darkweb'], modelId: 'Laika4', password: 'rex' },
             'mystery-1': {
                 links: ['darkweb'],
@@ -54,7 +54,10 @@ function darknet({ homePrograms = [], memoPrograms = [] } = {}) {
     );
 }
 
-/** Runs one script's main until its loop sleeps `loops` times, then ends its process. */
+/**
+ * Runs one script's main until its loop sleeps `loops` times, then ends its
+ * process.
+ */
 async function run(fake, script, host, args = [], loops = 1) {
     const ns = fake.nsFor(host, args, { loops, script: script === loot ? LOOT_SCRIPT : 'darknet-crawler.js' });
 
@@ -135,7 +138,8 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
             (s) => s.destination === 'memo-1' && s.source === 'home' && s.files.includes(CRAWLER_FILES[0]),
         ),
     );
-    // The details file home had when darkweb's copy spread, before home collected memo-1.
+    // The details file home had when darkweb's copy spread, before home
+    // collected memo-1.
     assert.ok('darkweb' in JSON.parse(fake.world.files['memo-1'][DETAILS_FILE]).servers);
 
     // The copy on memo-1 takes a session on its own server, starts the
@@ -148,7 +152,7 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
         fromMemo.filter((e) => e.host === 'memo-1').map((e) => [e.file, e.threads, e.args]),
         [
             [LOOT_SCRIPT, 1, ['--report-port', '20']],
-            // The fake does not count RAM in use, so: (32 GB - 4 GB kept for the looter) / 4 GB.
+            // The fake counts no RAM in use: (32 - 4 kept for looting) / 4.
             [PHISH_SCRIPT, 7, []],
         ],
     );
@@ -184,7 +188,8 @@ test('a model with no solver is recorded with its hint and logs, then left alone
     assert.equal(fake.world.execs.filter((e) => e.host === 'mystery-1').length, 0);
 
     // A fresh copy captures its logs once; over its two loops it does not
-    // try again, nor retry a server its solver failed on, before --retry-delay.
+    // try again, nor retry a server its solver failed on, before
+    // --retry-delay.
     const strayBefore = fake.world.attempts.filter((a) => a.target === 'stray-1').length;
 
     await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'), 2);

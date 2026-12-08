@@ -17,7 +17,10 @@ const game = await loadGameDarknet();
 const DIFFICULTIES = [0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 30, 40, 50];
 const ROUNDS = 3;
 
-/** As the crawler's --heartbleed-logs default; noise and other attempts share the log. */
+/**
+ * As the crawler's --heartbleed-logs default; noise and other attempts share
+ * the log.
+ */
 const LOG_LINES = 8;
 
 /** The crawler's --max-attempts default: no solver may need more. */
@@ -78,7 +81,8 @@ async function crack(modelId, difficulty) {
 
             if (!wantFeedback) return { success: false, feedback: null };
 
-            // As heartbleed with peek returns them (NetscriptFunctions/Darknet.ts).
+            // As heartbleed with peek returns them
+            // (NetscriptFunctions/Darknet.ts).
             const logs = game
                 .getServerLogs(server, LOG_LINES, true)
                 .map((log) => (typeof log.message === 'string' ? log.message : JSON.stringify(log.message)));
