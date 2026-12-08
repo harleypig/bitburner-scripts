@@ -44,6 +44,11 @@ export const argsSchema = [
     ['heartbleed-logs', 8], // Log lines read back after a failed attempt to find its feedback
     ['retry-delay', 300000], // Milliseconds before a server that could not be cracked is tried again
     ['phish-reserve-ram', 0], // GB of a cracked server's RAM to leave free of phishing
+    // Share, 0 to 1, of a darknet server's spare RAM (with what its phishers
+    // hold) that may free blocked neighbours; the rest phishes. 1 gives
+    // freeing all of it, 0 frees no neighbour. Its own block is always freed
+    // first, with every thread that fits.
+    ['free-neighbour-share', 0.5],
     ['no-spread', false], // Do not copy this script onto cracked servers
     ['no-loot', false], // Do not run darknet-loot.js (open .cache files)
     ['keep-blocked-ram', false], // Do not run darknet-free-ram.js (memoryReallocation)
@@ -286,47 +291,113 @@ export async function crawlOnce(ns, options, host, state) {
 
 //----------------------------------------------------------------------------
 /**
- * Starts darknet-free-ram.js, with every thread that fits, on each blocked
- * server this copy should free: its own, then each cracked neighbour
- * without room for a crawler and a thread of its own to free itself, which
+ * The cracked neighbours this copy should free: blocked, and without room
+ * for a crawler and a thread of their own to free themselves, which
  * includes one blocked entirely.
  * @param {NS} ns
  * @param {string} host
- * @param {string} port
- * @param {boolean} blocked whether this server has blocked RAM
  * @param {import('./lib/darknet.js').Report} report this loop's
  */
-function freeBlockedRam(ns, host, port, blocked, report) {
-    const freeRam = ns.getScriptRam(FREE_RAM_SCRIPT, host);
-    const selfHelp = ns.getScriptRam(CRAWLER_SCRIPT, host) + freeRam;
-    const targets = blocked ? [host] : [];
+function neighboursToFree(ns, host, report) {
+    const selfHelp = ns.getScriptRam(CRAWLER_SCRIPT, host) + ns.getScriptRam(FREE_RAM_SCRIPT, host);
 
-    for (const [name, fields] of Object.entries(report.servers))
-        if (
-            name !== host &&
-            fields.status === 'cracked' &&
-            (fields.blockedRam ?? 0) > 0 &&
-            ns.getServerMaxRam(name) - ns.getServerUsedRam(name) < selfHelp
+    return Object.entries(report.servers)
+        .filter(
+            ([name, fields]) =>
+                name !== host &&
+                fields.status === 'cracked' &&
+                (fields.blockedRam ?? 0) > 0 &&
+                ns.getServerMaxRam(name) - ns.getServerUsedRam(name) < selfHelp,
         )
-            targets.push(name);
+        .map(([name]) => name);
+}
 
-    for (const target of targets) {
-        const threads = Math.floor((ns.getServerMaxRam(host) - ns.getServerUsedRam(host)) / freeRam);
-
-        if (threads < 1) return;
-
-        ns.exec(FREE_RAM_SCRIPT, host, { threads, preventDuplicates: true }, '--target', target, '--report-port', port);
-    }
+//----------------------------------------------------------------------------
+/** The server a darknet-free-ram.js process frees, from its arguments. */
+function freerTarget(process) {
+    return process.args[process.args.indexOf('--target') + 1];
 }
 
 //----------------------------------------------------------------------------
 /**
- * On a darknet server: open any caches, free blocked RAM (its own, then a
- * neighbour's), the default-off actions, then, once nothing is left to loot
- * here, phishing with what is left. Freeing the block drops one more cache,
- * which the next loop opens. A cache that appears later (phishing drops one
- * now and then) stops the phishers so the opener fits; the loop after that
- * starts them again.
+ * Splits this server's spare RAM, and what its phishers hold, between
+ * freeing neighbours and phishing: --free-neighbour-share of it at most to
+ * freeing, the rest to phishing. Phishers that hold more than their part
+ * are stopped and started again smaller; when a freer exits, the next loop
+ * gives its RAM back to phishing. One neighbour is freed at a time: the
+ * first that needs it takes the whole share, the rest wait for it to exit.
+ * @param {NS} ns
+ * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
+ * @param {string} host
+ * @param {string} port
+ * @param {boolean} phishing whether phishing may run this loop
+ * @param {import('./lib/darknet.js').Report} report this loop's
+ */
+function shareRam(ns, options, host, port, phishing, report) {
+    const cap = Number(options['free-neighbour-share']);
+    const reserve = Number(options['phish-reserve-ram']);
+    const freeRam = ns.getScriptRam(FREE_RAM_SCRIPT, host);
+    const phishRam = ns.getScriptRam(PHISH_SCRIPT, host);
+    const running = ns.ps(host);
+    const phishers = running.filter((process) => process.filename === PHISH_SCRIPT);
+    const freers = running.filter((process) => process.filename === FREE_RAM_SCRIPT && freerTarget(process) !== host);
+    const needy =
+        options['keep-blocked-ram'] || cap <= 0
+            ? []
+            : neighboursToFree(ns, host, report).filter((name) => !freers.some((p) => freerTarget(p) === name));
+    const freerHeld = freers.reduce((sum, process) => sum + process.threads * freeRam, 0);
+    const pool =
+        ns.getServerMaxRam(host) -
+        ns.getServerUsedRam(host) +
+        phishers.reduce((sum, process) => sum + process.threads * phishRam, 0);
+    let threads = 0;
+
+    if (needy.length > 0) {
+        threads = Math.floor(Math.max(0, cap * (pool + freerHeld) - freerHeld) / freeRam);
+
+        // Below a share of 1, phishing keeps room for one thread where the
+        // pool holds that and a freer thread both.
+        if (phishing && cap < 1) threads = Math.min(threads, Math.floor((pool - reserve - phishRam) / freeRam));
+
+        // Where the pool cannot hold both, the freer wins: freed RAM goes on
+        // earning on the neighbour, while a phishing thread earns only here.
+        if (threads < 1 && freerHeld === 0 && pool >= freeRam) threads = 1;
+    }
+
+    if (phishing) {
+        const phishThreads = Math.floor((pool - threads * freeRam - reserve) / phishRam);
+
+        if (phishers.reduce((sum, process) => sum + process.threads, 0) > phishThreads)
+            for (const process of phishers) ns.kill(process.pid);
+    }
+
+    if (threads > 0)
+        ns.exec(
+            FREE_RAM_SCRIPT,
+            host,
+            { threads, preventDuplicates: true },
+            '--target',
+            needy[0],
+            '--report-port',
+            port,
+        );
+
+    if (!phishing) return;
+
+    const phishThreads = Math.floor((ns.getServerMaxRam(host) - ns.getServerUsedRam(host) - reserve) / phishRam);
+
+    if (phishThreads > 0) ns.exec(PHISH_SCRIPT, host, phishThreads);
+}
+
+//----------------------------------------------------------------------------
+/**
+ * On a darknet server: open any caches, free its own blocked RAM with every
+ * thread that fits, the default-off actions, then share what is left
+ * between freeing a neighbour and, once nothing is left to loot here,
+ * phishing (shareRam). Freeing the block drops one more cache, which the
+ * next loop opens. A cache that appears later (phishing drops one now and
+ * then) stops the phishers so the opener fits; the loop after that starts
+ * them again.
  * @param {NS} ns
  * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
  * @param {string} host
@@ -351,7 +422,12 @@ export function tendSelf(ns, options, host, state, report) {
         ns.exec(LOOT_SCRIPT, host, { preventDuplicates: true }, ...lootArgs);
     }
 
-    if (!options['keep-blocked-ram']) freeBlockedRam(ns, host, port, blocked, report);
+    if (blocked) {
+        const threads = Math.floor(spare() / ns.getScriptRam(FREE_RAM_SCRIPT, host));
+        const freeArgs = ['--target', host, '--report-port', port];
+
+        if (threads > 0) ns.exec(FREE_RAM_SCRIPT, host, { threads, preventDuplicates: true }, ...freeArgs);
+    }
 
     if (options['stasis-link'] && !state.stasisTried)
         state.stasisTried = ns.exec(STASIS_SCRIPT, host, { preventDuplicates: true }, '--report-port', port) !== 0;
@@ -365,11 +441,7 @@ export function tendSelf(ns, options, host, state, report) {
             state.migrating.add(movable[0]);
     }
 
-    if (options['no-phish'] || caches || blocked) return;
-
-    const threads = Math.floor((spare() - Number(options['phish-reserve-ram'])) / ns.getScriptRam(PHISH_SCRIPT, host));
-
-    if (threads > 0) ns.exec(PHISH_SCRIPT, host, threads);
+    shareRam(ns, options, host, port, !options['no-phish'] && !caches && !blocked, report);
 }
 
 //----------------------------------------------------------------------------
