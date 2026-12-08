@@ -16,7 +16,14 @@
             "formatter": { "indentWidth": 2 }
         },
         {
-            "includes": ["**/*.js", "!lib/**/*.js", "!minder.js"],
+            "includes": [
+                "**/*.js",
+                "!lib/**/*.js",
+                "!auto-backdoor.js",
+                "!minder.js",
+                "!netmap.js",
+                "!refresh-network.js"
+            ],
             "formatter": { "enabled": false },
             "assist": { "enabled": false },
             "linter": {

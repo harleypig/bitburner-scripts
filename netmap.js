@@ -1,0 +1,175 @@
+// Draws the network tree from the snapshot in its own log window and redraws
+// it on an interval. Clicking a name types its connect route into the
+// Terminal; a [backdoor] link types the route and `backdoor`.
+import { formatMoney, formatRam, getConfiguration } from './helpers.js';
+import { canBackdoor, readSnapshot } from './lib/snapshot.js';
+import { typeCommand } from './lib/terminal.js';
+
+/** @type {[string, string | number | boolean | string[]][]} */
+const argsSchema = [
+    ['interval', 2000], // Milliseconds between redraws
+];
+
+const WINDOW_WIDTH = 640;
+const WINDOW_HEIGHT = 520;
+
+/**
+ * One line of the tree.
+ * @typedef {object} Row
+ * @property {string} hostname
+ * @property {string} tree the branch drawing before the name
+ * @property {string} route
+ * @property {string | null} backdoorCommand null when no backdoor is possible
+ * @property {boolean} rooted
+ * @property {string} details everything after the name
+ */
+
+export function autocomplete(data) {
+    data.flags(argsSchema);
+    return [];
+}
+
+//----------------------------------------------------------------------------
+/**
+ * Where a server stands for root: rooted, crackable now, or how many more
+ * port openers it needs.
+ * @param {import('./lib/snapshot.js').ServerRecord} server
+ * @param {number} openerCount
+ */
+export function rootStatus(server, openerCount) {
+    if (server.rooted) return 'rooted';
+
+    const missing = server.portsNeeded - openerCount;
+
+    return missing > 0 ? `needs ${missing} more` : 'crack now';
+}
+
+//----------------------------------------------------------------------------
+/**
+ * The tree as rows, home first and each server under its parent, drawn the
+ * way scan.js draws it.
+ * @param {import('./lib/snapshot.js').Snapshot} snapshot
+ * @param {number} hackLevel the player's current hacking level
+ * @returns {Row[]}
+ */
+export function networkRows(snapshot, hackLevel) {
+    const children = new Map();
+
+    for (const server of snapshot.servers)
+        if (server.parent !== null) children.set(server.parent, [...(children.get(server.parent) ?? []), server]);
+
+    const rows = [];
+
+    const visit = (server, indent, branch) => {
+        const facts = server.ours
+            ? [formatRam(server.maxRam)]
+            : [
+                  rootStatus(server, snapshot.openers.length),
+                  `lvl ${server.hackLevelNeeded}/${hackLevel}`,
+                  formatRam(server.maxRam),
+                  formatMoney(server.maxMoney),
+              ];
+
+        rows.push({
+            hostname: server.hostname,
+            tree: indent + branch,
+            route: server.route,
+            backdoorCommand: canBackdoor(server, hackLevel) ? `${server.route};backdoor` : null,
+            rooted: server.rooted,
+            details: facts.join('  '),
+        });
+
+        const below = children.get(server.hostname) ?? [];
+        const childIndent = server.parent === null ? '' : indent + (branch === '┣ ' ? '┃ ' : '  ');
+
+        for (const [i, child] of below.entries()) visit(child, childIndent, i < below.length - 1 ? '┣ ' : '┗ ');
+    };
+
+    visit(snapshot.servers[0], '', '');
+
+    return rows;
+}
+
+//----------------------------------------------------------------------------
+/**
+ * Types `command`, or logs one line if the Terminal cannot take it.
+ * @param {NS} ns
+ * @param {string} command
+ */
+function typeOrSay(ns, command) {
+    if (!typeCommand(command)) ns.print('INFO: Show the Terminal, and wait for it to be free, to use the links.');
+}
+
+//----------------------------------------------------------------------------
+/**
+ * @param {NS} ns
+ * @param {Row[]} rows
+ */
+function draw(ns, rows) {
+    /** @type {any} */
+    const React = /** @type {any} */ (globalThis).React;
+    const link = { cursor: 'pointer', textDecoration: 'underline' };
+
+    const lines = rows.map((row) =>
+        React.createElement(
+            'div',
+            { key: row.hostname },
+            row.tree,
+            React.createElement(
+                'span',
+                { style: { ...link, color: row.rooted ? '#6f3' : '#080' }, onClick: () => typeOrSay(ns, row.route) },
+                row.hostname,
+            ),
+            `  ${row.details}`,
+            row.backdoorCommand === null
+                ? null
+                : React.createElement(
+                      'span',
+                      { style: { ...link, color: '#0ff' }, onClick: () => typeOrSay(ns, row.backdoorCommand) },
+                      '  [backdoor]',
+                  ),
+        ),
+    );
+
+    ns.printRaw(
+        React.createElement(
+            'div',
+            { style: { whiteSpace: 'pre', fontFamily: 'monospace', lineHeight: '1.25' } },
+            ...lines,
+        ),
+    );
+}
+
+//----------------------------------------------------------------------------
+/** @param {NS} ns */
+export async function main(ns) {
+    const options = getConfiguration(ns, argsSchema);
+
+    if (!options) return;
+
+    ns.disableLog('ALL');
+    ns.ui.openTail();
+    ns.ui.setTailTitle('Network');
+
+    const [screenWidth] = ns.ui.windowSize();
+
+    ns.ui.resizeTail(WINDOW_WIDTH, WINDOW_HEIGHT);
+    ns.ui.moveTail(Math.max(0, screenWidth - WINDOW_WIDTH - 20), 40);
+
+    while (true) {
+        const snapshot = readSnapshot(ns);
+
+        ns.clearLog();
+
+        if (snapshot === null) {
+            ns.print('There is no network snapshot yet. Run minder.js, or refresh-network.js.');
+        } else {
+            const ageSeconds = Math.round((Date.now() - snapshot.takenAt) / 1000);
+
+            ns.print(`Snapshot taken ${ageSeconds}s ago; ${snapshot.openers.length} port openers owned.`);
+            draw(ns, networkRows(snapshot, ns.getHackingLevel()));
+        }
+
+        await ns.sleep(Number(options.interval));
+    }
+}

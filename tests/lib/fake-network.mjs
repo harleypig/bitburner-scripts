@@ -1,7 +1,8 @@
-// A small fake network and the `ns` calls lib/Server.js makes against it,
-// with the game's own rules for them as of 3.0.2: an opener or nuke only
-// works if its program is on home, nuke needs enough open ports, and the
-// per-server getters that take a normal server throw for a hacknet server.
+// A small fake network, a file system, and the `ns` calls our network
+// scripts make against them, with the game's own rules as of 3.0.2: an
+// opener or nuke only works if its program is on home, nuke needs enough
+// open ports, the per-server getters that take a normal server throw for a
+// hacknet server, and reading a missing file returns ''.
 
 /**
  * @typedef {object} FakeHost
@@ -12,6 +13,10 @@
  * @property {number} [maxRam]
  * @property {number} [usedRam]
  * @property {boolean} [hacknet]
+ * @property {boolean} [ours] bought by the player
+ * @property {boolean} [backdoored]
+ * @property {number} [money] max money
+ * @property {number} [security] min security
  */
 
 const openerCalls = ['brutessh', 'ftpcrack', 'relaysmtp', 'httpworm', 'sqlinject'];
@@ -19,11 +24,14 @@ const openerCalls = ['brutessh', 'ftpcrack', 'relaysmtp', 'httpworm', 'sqlinject
 const openerPrograms = ['BruteSSH.exe', 'FTPCrack.exe', 'relaySMTP.exe', 'HTTPWorm.exe', 'SQLInject.exe'];
 
 /**
- * Returns the fake `ns` calls and the record of what was called.
+ * Returns the fake `ns` calls, the record of what was called, and the files.
  * @param {Record<string, FakeHost>} hosts mutated as servers are rooted
  * @param {string[]} programs program files on home
+ * @param {object} [opts]
+ * @param {number} [opts.hackLevel]
+ * @param {Record<string, string>} [opts.files] text files on home
  */
-export function fakeNetwork(hosts, programs = ['NUKE.exe']) {
+export function fakeNetwork(hosts, programs = ['NUKE.exe'], { hackLevel = 1, files = {} } = {}) {
     const calls = [];
     // The ports opened on each host; running an opener twice opens one port.
     const open = Object.fromEntries(Object.keys(hosts).map((h) => [h, new Set()]));
@@ -42,6 +50,30 @@ export function fakeNetwork(hosts, programs = ['NUKE.exe']) {
         getServerNumPortsRequired: (host) => normal(host).ports ?? 0,
         getServerRequiredHackingLevel: (host) => normal(host).level ?? 1,
         fileExists: (file, host) => host === 'home' && programs.includes(file),
+        getHackingLevel: () => hackLevel,
+        read: (file) => files[file] ?? '',
+        write: (file, data, mode) => {
+            files[file] = mode === 'a' ? (files[file] ?? '') + data : data;
+        },
+        getServer: (host) => {
+            const h = hosts[host];
+            const normalOnly = h.hacknet
+                ? {}
+                : {
+                      backdoorInstalled: Boolean(h.backdoored),
+                      numOpenPortsRequired: h.ports ?? 0,
+                      requiredHackingSkill: h.level ?? 1,
+                      moneyMax: h.money ?? 0,
+                      minDifficulty: h.security ?? 1,
+                  };
+            return {
+                hostname: host,
+                hasAdminRights: Boolean(h.rooted),
+                maxRam: h.maxRam ?? 0,
+                purchasedByPlayer: Boolean(h.ours || h.hacknet),
+                ...normalOnly,
+            };
+        },
         nuke: (host) => {
             calls.push(['nuke', host]);
             const server = normal(host);
@@ -62,5 +94,5 @@ export function fakeNetwork(hosts, programs = ['NUKE.exe']) {
         };
     });
 
-    return { ns, calls };
+    return { ns, calls, files };
 }
