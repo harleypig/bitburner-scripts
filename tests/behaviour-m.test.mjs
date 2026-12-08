@@ -76,14 +76,26 @@ function fakeTerminal(t, { present = true, disabled = false, busyPolls = 2 } = {
             return disabled;
         },
         __reactFiber$abc: {},
-        __reactProps$abc: {
-            onChange: ({ target }) => assert.equal(target, input),
+    };
+
+    // As React 17 does outside its own events: onChange re-renders at once and
+    // puts fresh handlers on the element, and Enter submits the value its own
+    // render saw, not the DOM value (src/Terminal/ui/TerminalInput.tsx).
+    const render = (value) => {
+        input.__reactProps$abc = {
+            onChange: ({ target }) => {
+                assert.equal(target, input);
+                render(target.value);
+            },
             onKeyDown: ({ key }) => {
-                if (key === 'Enter') typed.push(input.value);
+                if (key !== 'Enter' || value === '') return;
+                typed.push(value);
                 busyLeft = busyPolls;
             },
-        },
+        };
     };
+
+    render('');
     const page = { present };
 
     globalThis.document = { getElementById: (id) => (page.present && id === 'terminal-input' ? input : null) };
@@ -129,6 +141,13 @@ test('a backdoor link appears only where the game would accept a backdoor', () =
         foodnstuff: null,
         'pserv-0': null,
     });
+});
+
+test('the command submitted is the one typed, read from the handlers React re-rendered', (t) => {
+    const { typed } = fakeTerminal(t);
+
+    assert.equal(typeCommand('home;connect foodnstuff;backdoor;home'), true);
+    assert.deepEqual(typed, ['home;connect foodnstuff;backdoor;home']);
 });
 
 test('typing goes through the input only when the Terminal is idle', (t) => {
