@@ -1,0 +1,259 @@
+// Drives darknet-crawler.js and darknet-loot.js under Node against a fake
+// darknet. Whether the game's darknet behaves as the fake does, and whether
+// a crack or a copy works there, can only be seen in the game.
+import assert from 'node:assert/strict';
+import { join } from 'node:path';
+import { test } from 'node:test';
+
+import { fakeDarknet, stop } from './lib/fake-darknet.mjs';
+import { repoDir } from './lib/game-source.mjs';
+
+const crawler = await import(join(repoDir, 'darknet-crawler.js'));
+const loot = await import(join(repoDir, 'darknet-loot.js'));
+const { CRAWLER_FILES, DETAILS_FILE, LOOT_SCRIPT, MIGRATE_SCRIPT, PHISH_SCRIPT, STASIS_SCRIPT, TREE_FILE } =
+    await import(join(repoDir, 'lib', 'darknet.js'));
+
+/**
+ * darkweb, on home, links to an offline server, one that drops during an
+ * attempt, a model with no solver, and a DeskMemo whose hint holds its
+ * password; past the DeskMemo lies a ZeroLogon.
+ */
+function darknet({ homePrograms = [], memoPrograms = [] } = {}) {
+    const homeFiles = Object.fromEntries(CRAWLER_FILES.map((file) => [file, `// ${file}`]));
+
+    return fakeDarknet(
+        {
+            darkweb: { links: ['gone-1', 'drop-1', 'mystery-1', 'stray-1', 'memo-1'], maxRam: 0, stationary: true },
+            'gone-1': { links: ['darkweb'], offline: true },
+            'drop-1': { links: ['darkweb'], modelId: 'Laika4', password: 'max', dropsOnAuth: true },
+            // A dog name the game never uses, so its solver runs out of guesses.
+            'stray-1': { links: ['darkweb'], modelId: 'Laika4', password: 'rex' },
+            'mystery-1': {
+                links: ['darkweb'],
+                modelId: 'Mystery_9',
+                hint: 'riddle me this',
+                data: 'xyzzy',
+                password: 'nope',
+            },
+            'memo-1': {
+                links: ['darkweb', 'deep-1'],
+                modelId: 'DeskMemo_3.1',
+                hint: 'The password is 4821',
+                password: '4821',
+                maxRam: 32,
+                blockedRam: 8,
+                caches: ['wallet_1.cache'],
+                programs: memoPrograms,
+            },
+            'deep-1': { links: ['memo-1'], modelId: 'ZeroLogon', password: '', maxRam: 8 },
+        },
+        { files: { home: homeFiles }, homePrograms },
+    );
+}
+
+/** Runs one script's main until its loop sleeps `loops` times, then ends its process. */
+async function run(fake, script, host, args = [], loops = 1) {
+    const ns = fake.nsFor(host, args, { loops, script: script === loot ? LOOT_SCRIPT : 'darknet-crawler.js' });
+
+    try {
+        await script.main(ns);
+    } catch (error) {
+        if (error !== stop) throw error;
+    } finally {
+        fake.world.processes = fake.world.processes.filter((p) => p.pid !== ns.pid);
+    }
+
+    return ns;
+}
+
+/** The args the crawler gave the copy it started on `host`. */
+function copyArgs(fake, host) {
+    return fake.world.execs.find((e) => e.file === 'darknet-crawler.js' && e.host === host && e.pid !== 0)?.args;
+}
+
+/** Home, then darkweb's copy, then home again to collect what it sent. */
+async function crawlTwoHops(fake, args = []) {
+    await run(fake, crawler, 'home', args);
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+    await run(fake, crawler, 'home', args);
+
+    return {
+        details: JSON.parse(fake.world.files.home[DETAILS_FILE]),
+        tree: JSON.parse(fake.world.files.home[TREE_FILE]),
+    };
+}
+
+test('mapping writes a details record per server and a tree of what each copy saw', async () => {
+    const fake = darknet();
+    const { details, tree } = await crawlTwoHops(fake);
+
+    assert.equal(details.version, 1);
+    assert.equal(tree.version, 1);
+    assert.deepEqual(Object.keys(details.servers).sort(), [
+        'darkweb',
+        'drop-1',
+        'gone-1',
+        'memo-1',
+        'mystery-1',
+        'stray-1',
+    ]);
+    assert.deepEqual(tree.links.home.neighbours, ['darkweb']);
+    assert.deepEqual(tree.links.darkweb.neighbours, ['gone-1', 'drop-1', 'mystery-1', 'stray-1', 'memo-1']);
+    assert.equal(typeof tree.links.darkweb.seenAt, 'number');
+
+    const memo = details.servers['memo-1'];
+
+    assert.equal(memo.hostname, 'memo-1');
+    assert.equal(memo.modelId, 'DeskMemo_3.1');
+    assert.equal(memo.passwordHint, 'The password is 4821');
+    assert.equal(memo.passwordLength, 4);
+    assert.equal(memo.passwordFormat, 'numeric');
+    assert.equal(memo.maxRam, 32);
+    assert.equal(memo.blockedRam, 8);
+    assert.equal(memo.requiredCharisma, 0);
+    assert.equal(typeof memo.firstSeen, 'number');
+    assert.equal(typeof memo.lastSeen, 'number');
+    assert.equal(details.servers.darkweb.status, 'cracked');
+    assert.equal(details.servers.darkweb.password, undefined, 'darkweb gives a session without a password');
+});
+
+test('a solvable server is cracked, recorded with its password, spread to and looted', async () => {
+    const fake = darknet();
+
+    await crawlTwoHops(fake);
+
+    let details = JSON.parse(fake.world.files.home[DETAILS_FILE]);
+
+    assert.equal(details.servers['memo-1'].password, '4821');
+    assert.equal(details.servers['memo-1'].status, 'cracked');
+    assert.deepEqual(copyArgs(fake, 'memo-1'), ['--self-password', '4821']);
+    assert.ok(
+        fake.world.scps.some(
+            (s) => s.destination === 'memo-1' && s.source === 'home' && s.files.includes(CRAWLER_FILES[0]),
+        ),
+    );
+    // The details file home had when darkweb's copy spread, before home collected memo-1.
+    assert.ok('darkweb' in JSON.parse(fake.world.files['memo-1'][DETAILS_FILE]).servers);
+
+    // The copy on memo-1 takes a session on its own server, starts the
+    // looter, fills the rest with phishing, and crawls on to deep-1.
+    await run(fake, crawler, 'memo-1', copyArgs(fake, 'memo-1'));
+    const fromMemo = fake.world.execs.filter((e) => e.from === 'memo-1');
+
+    assert.ok(fake.world.calls.some(([name, host]) => name === 'connectToSession' && host === 'memo-1'));
+    assert.deepEqual(
+        fromMemo.filter((e) => e.host === 'memo-1').map((e) => [e.file, e.threads, e.args]),
+        [
+            [LOOT_SCRIPT, 1, ['--report-port', '20']],
+            // The fake does not count RAM in use, so: (32 GB - 4 GB kept for the looter) / 4 GB.
+            [PHISH_SCRIPT, 7, []],
+        ],
+    );
+    assert.ok(fromMemo.some((e) => e.host === 'deep-1' && e.file === 'darknet-crawler.js' && e.pid !== 0));
+
+    await run(fake, loot, 'memo-1', ['--report-port', '20']);
+    await run(fake, crawler, 'home');
+
+    assert.deepEqual(
+        fake.world.calls.filter(([name]) => name === 'openCache').map(([, , file]) => file),
+        ['wallet_1.cache', 'left_behind.cache'],
+    );
+
+    details = JSON.parse(fake.world.files.home[DETAILS_FILE]);
+
+    assert.equal(details.servers['memo-1'].loot.caches, 2);
+    assert.equal(details.servers['memo-1'].loot.reallocations, 2);
+    assert.equal(details.servers['deep-1'].password, '');
+});
+
+test('a model with no solver is recorded with its hint and logs, then left alone', async () => {
+    const fake = darknet();
+    const { details } = await crawlTwoHops(fake);
+    const mystery = details.servers['mystery-1'];
+
+    assert.equal(mystery.status, 'no-solver');
+    assert.equal(mystery.passwordHint, 'riddle me this');
+    assert.equal(mystery.data, 'xyzzy');
+    assert.equal(mystery.passwordLength, 4);
+    assert.equal(JSON.parse(mystery.logs[0]).passwordAttempted, '');
+    assert.equal(mystery.password, undefined);
+    assert.equal(fake.world.attempts.filter((a) => a.target === 'mystery-1').length, 1);
+    assert.equal(fake.world.execs.filter((e) => e.host === 'mystery-1').length, 0);
+
+    // A fresh copy captures its logs once; over its two loops it does not
+    // try again, nor retry a server its solver failed on, before --retry-delay.
+    const strayBefore = fake.world.attempts.filter((a) => a.target === 'stray-1').length;
+
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'), 2);
+
+    assert.equal(fake.world.attempts.filter((a) => a.target === 'mystery-1').length, 2, 'only the new copy tried once');
+    assert.equal(fake.world.attempts.filter((a) => a.target === 'stray-1').length, strayBefore * 2);
+    assert.equal(details.servers['stray-1'].status, 'failed');
+});
+
+test('a server that is offline, or vanishes during an attempt, is recorded and the crawl goes on', async () => {
+    const fake = darknet();
+    const { details } = await crawlTwoHops(fake);
+
+    assert.equal(details.servers['gone-1'].online, false);
+    assert.equal(details.servers['gone-1'].status, 'offline');
+    assert.equal(details.servers['drop-1'].status, 'failed');
+    assert.equal(details.servers['drop-1'].lastError, 'Not Found');
+    assert.equal(details.servers['memo-1'].status, 'cracked', 'servers after them were still crawled');
+});
+
+test('stasis links, migration, the storm seed and backdoors stay off unless their flag is set', async () => {
+    const quiet = darknet({ memoPrograms: ['STORM_SEED.exe'] });
+
+    await crawlTwoHops(quiet);
+    await run(quiet, crawler, 'memo-1', copyArgs(quiet, 'memo-1'));
+    await run(quiet, loot, 'memo-1', ['--report-port', '20']);
+
+    const quietFiles = quiet.world.execs.map((e) => e.file);
+
+    assert.equal(quietFiles.includes(STASIS_SCRIPT), false);
+    assert.equal(quietFiles.includes(MIGRATE_SCRIPT), false);
+    assert.equal(quiet.world.execs.find((e) => e.file === LOOT_SCRIPT).args.includes('--storm-seed'), false);
+    assert.equal(
+        quiet.world.calls.some(([name]) => name === 'unleashStormSeed'),
+        false,
+    );
+
+    // Set, each one is seen to act, so the checks above can fail.
+    const loud = darknet({ memoPrograms: ['STORM_SEED.exe'] });
+    const flags = ['--stasis-link', '--migrate', '--storm-seed', '--backdoor'];
+    const home = await run(loud, crawler, 'home', flags);
+
+    await run(loud, crawler, 'darkweb', copyArgs(loud, 'darkweb'));
+    await run(loud, crawler, 'memo-1', copyArgs(loud, 'memo-1'));
+
+    const lootExec = loud.world.execs.find((e) => e.file === LOOT_SCRIPT);
+
+    await run(loud, loot, 'memo-1', lootExec.args);
+
+    assert.ok(loud.world.execs.some((e) => e.file === STASIS_SCRIPT && e.host === 'memo-1'));
+    assert.deepEqual(loud.world.execs.find((e) => e.file === MIGRATE_SCRIPT)?.args, ['deep-1']);
+    assert.ok(lootExec.args.includes('--storm-seed'));
+    assert.ok(loud.world.calls.some(([name]) => name === 'unleashStormSeed'));
+    assert.ok(home.printed.some((line) => line.includes('--backdoor is not acted on')));
+});
+
+test('a second crawler on home exits rather than become a second writer', async () => {
+    const fake = darknet();
+    const first = fake.nsFor('home', [], { loops: 1 });
+    const second = await run(fake, crawler, 'home');
+
+    assert.ok(second.printed.some((line) => line.includes('already runs on home')));
+    assert.equal(fake.world.attempts.length, 0);
+    assert.ok(first.pid < second.pid);
+});
+
+test('childArgs passes a copy the same flags with its own server password', () => {
+    assert.deepEqual(crawler.childArgs(['--no-phish', '--self-password', 'old', '--interval', 9], 'new'), [
+        '--no-phish',
+        '--interval',
+        9,
+        '--self-password',
+        'new',
+    ]);
+});

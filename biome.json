@@ -20,6 +20,7 @@
                 "**/*.js",
                 "!lib/**/*.js",
                 "!auto-backdoor.js",
+                "!darknet-*.js",
                 "!minder.js",
                 "!netmap.js",
                 "!refresh-network.js"
