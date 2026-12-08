@@ -118,11 +118,13 @@ test('rows draw the tree like scan.js, home first and each server under its pare
 test('each row says where an unrooted server stands, and shows no money, RAM or rooted word', () => {
     const rows = Object.fromEntries(networkRows(snapshot(), 20).map((r) => [r.hostname, r]));
 
-    assert.equal(rows.n00dles.details, 'lvl 1/20', 'a rooted server carries no status word');
-    assert.equal(rows.foodnstuff.details, 'crack now  lvl 10/20');
-    assert.equal(rows.CSEC.details, 'needs 2 more  lvl 54/20');
-    assert.equal(rows['pserv-0'].details, '');
-    assert.equal(rows.home.details, '');
+    const facts = (host) => [rows[host].status, rows[host].level];
+
+    assert.deepEqual(facts('n00dles'), [null, 1], 'a rooted server carries no status word');
+    assert.deepEqual(facts('foodnstuff'), ['crack now', 10]);
+    assert.deepEqual(facts('CSEC'), ['needs 2 more', 54]);
+    assert.deepEqual(facts('pserv-0'), [null, null]);
+    assert.deepEqual(facts('home'), [null, null]);
 });
 
 /** Runs `draw` with a fake React that records elements as plain objects. */
@@ -196,6 +198,48 @@ test('at its level the link is live, and once backdoored it is gone', (t) => {
     assert.equal(backdoorPart(lines.foodnstuff), undefined);
     assert.equal(backdoorPart(lines['pserv-0']), undefined);
     assert.equal(backdoorPart(lines.home), undefined);
+});
+
+/** Every string in a drawn element tree. */
+const texts = (node) =>
+    typeof node === 'string' ? [node] : node && typeof node === 'object' ? node.children.flatMap(texts) : [];
+
+/** The element in a drawn line whose only text is a level in parentheses. */
+const levelPart = (parts) => parts.find((part) => /^\(\d+\)$/.test(part?.children?.[0] ?? ''));
+
+test('the level shows as (X) in red, after the status, until the server is backdoored', (t) => {
+    const unrooted = drawn(t, networkRows(snapshot(), 20));
+    const mixed = drawn(t, networkRows(mixedSnapshot(), 20));
+    const level = (parts) => {
+        const part = levelPart(parts);
+        return part && [part.children[0], part.props.style.color];
+    };
+
+    assert.deepEqual(level(unrooted.foodnstuff), ['(10)', 'red'], 'unrooted');
+    assert.deepEqual(level(mixed.CSEC), ['(54)', 'red'], 'rooted below its level');
+    assert.deepEqual(level(mixed.n00dles), ['(1)', 'red'], 'rooted at its level');
+    assert.equal(level(mixed.foodnstuff), undefined, 'backdoored');
+    assert.equal(level(mixed.home), undefined);
+    assert.equal(level(mixed['pserv-0']), undefined);
+
+    const parts = unrooted.foodnstuff;
+
+    assert.deepEqual(parts.slice(parts.indexOf(levelPart(parts)) - 2, parts.indexOf(levelPart(parts))), [
+        '  crack now',
+        '  ',
+    ]);
+});
+
+test('no lvl or slash text is drawn', (t) => {
+    const drawnText = [
+        ...Object.values(drawn(t, networkRows(snapshot(), 20))),
+        ...Object.values(drawn(t, networkRows(mixedSnapshot(), 20))),
+    ]
+        .flat()
+        .flatMap(texts)
+        .join('\n');
+
+    assert.doesNotMatch(drawnText, /lvl|\//);
 });
 
 test('the root status counts the openers still missing', () => {

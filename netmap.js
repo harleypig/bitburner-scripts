@@ -17,6 +17,7 @@ const ROOTED_COLOUR = '#6f3';
 const UNROOTED_COLOUR = '#080';
 const BACKDOOR_COLOUR = '#0ff';
 const LOCKED_BACKDOOR_COLOUR = '#666';
+const LEVEL_COLOUR = 'red';
 
 /**
  * One line of the tree.
@@ -27,7 +28,8 @@ const LOCKED_BACKDOOR_COLOUR = '#666';
  * @property {string | null} backdoorCommand null when no backdoor is possible
  * @property {boolean} backdoorLocked rooted and not backdoored, but below its level
  * @property {boolean} rooted
- * @property {string} details everything after the name
+ * @property {string | null} status where an unrooted server stands for root
+ * @property {number | null} level hacking level needed; null once backdoored, and for ours
  */
 
 export function autocomplete(data) {
@@ -68,10 +70,6 @@ export function networkRows(snapshot, hackLevel) {
     const rows = [];
 
     const visit = (server, indent, branch) => {
-        const facts = server.ours
-            ? []
-            : [rootStatus(server, snapshot.openers.length), `lvl ${server.hackLevelNeeded}/${hackLevel}`];
-
         rows.push({
             hostname: server.hostname,
             tree: indent + branch,
@@ -79,7 +77,8 @@ export function networkRows(snapshot, hackLevel) {
             backdoorCommand: canBackdoor(server, hackLevel) ? `${server.route};backdoor` : null,
             backdoorLocked: canBackdoor(server, Number.POSITIVE_INFINITY) && !canBackdoor(server, hackLevel),
             rooted: server.rooted,
-            details: facts.filter((fact) => fact !== null).join('  '),
+            status: server.ours ? null : rootStatus(server, snapshot.openers.length),
+            level: server.ours || server.backdoored ? null : server.hackLevelNeeded,
         });
 
         const below = children.get(server.hostname) ?? [];
@@ -148,7 +147,11 @@ export function draw(ns, rows) {
                 },
                 row.hostname,
             ),
-            row.details === '' ? null : `  ${row.details}`,
+            row.status === null ? null : `  ${row.status}`,
+            row.level === null ? null : '  ',
+            row.level === null
+                ? null
+                : React.createElement('span', { style: { color: LEVEL_COLOUR } }, `(${row.level})`),
             backdoor === null ? null : '  ',
             backdoor,
         );
