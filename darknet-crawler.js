@@ -124,7 +124,7 @@ function knownPasswords(ns, cracked) {
  * @param {boolean} wantFeedback
  * @param {{ used: number, logs: string[], error: string }} budget
  */
-async function attempt(ns, options, target, guess, wantFeedback, budget) {
+async function tryPassword(ns, options, target, guess, wantFeedback, budget) {
     if (budget.used >= Number(options['max-attempts'])) throw new GiveUp('attempts used up');
 
     budget.used++;
@@ -185,7 +185,7 @@ async function gainSession(ns, options, target, details, known, fields, logsTake
         logsTaken.add(target);
 
         try {
-            await attempt(ns, options, target, '', true, budget);
+            await tryPassword(ns, options, target, '', true, budget);
         } catch (error) {
             if (!(error instanceof GiveUp)) throw error;
         }
@@ -198,7 +198,7 @@ async function gainSession(ns, options, target, details, known, fields, logsTake
     const ctx = {
         hostname: target,
         details,
-        attempt: (guess, wantFeedback = false) => attempt(ns, options, target, guess, wantFeedback, budget),
+        tryPassword: (guess, wantFeedback = false) => tryPassword(ns, options, target, guess, wantFeedback, budget),
     };
     let password = null;
 

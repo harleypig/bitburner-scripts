@@ -7,6 +7,9 @@
     "typecheck:update": "node update-typecheck-baseline.mjs"
   },
   "devDependencies": {
+    "acorn": "8.16.0",
+    "acorn-jsx-walk": "2.0.0",
+    "acorn-walk": "8.3.2",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }

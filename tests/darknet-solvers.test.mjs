@@ -69,7 +69,7 @@ async function crack(modelId, difficulty) {
             passwordFormat: game.getPasswordType(server.password),
             difficulty,
         },
-        attempt: async (guess, wantFeedback = false) => {
+        tryPassword: async (guess, wantFeedback = false) => {
             attempts++;
             assert.ok(attempts <= MAX_ATTEMPTS, `more than ${MAX_ATTEMPTS} attempts`);
 
