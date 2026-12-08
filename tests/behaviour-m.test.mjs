@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const { networkRows, rootStatus } = await import(join(repoDir, 'netmap.js'));
+const { draw, networkRows, rootStatus } = await import(join(repoDir, 'netmap.js'));
 const autoBackdoor = await import(join(repoDir, 'auto-backdoor.js'));
 const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'lib', 'snapshot.js'));
 const { terminalState, typeCommand } = await import(join(repoDir, 'lib', 'terminal.js'));
@@ -115,18 +115,48 @@ test('rows draw the tree like scan.js, home first and each server under its pare
     );
 });
 
-test('each row says where the server stands, and ours say only their RAM', () => {
+test('each row says where an unrooted server stands, and shows no money, RAM or rooted word', () => {
     const rows = Object.fromEntries(networkRows(snapshot(), 20).map((r) => [r.hostname, r]));
 
-    assert.equal(rows.n00dles.details, 'rooted  lvl 1/20  4 GB  $70.000k');
-    assert.match(rows.foodnstuff.details, /^crack now {2}lvl 10\/20 /);
-    assert.match(rows.CSEC.details, /^needs 2 more {2}lvl 54\/20 /);
-    assert.equal(rows['pserv-0'].details, '16 GB');
-    assert.equal(rows.home.details, '8 GB');
+    assert.equal(rows.n00dles.details, 'lvl 1/20', 'a rooted server carries no status word');
+    assert.equal(rows.foodnstuff.details, 'crack now  lvl 10/20');
+    assert.equal(rows.CSEC.details, 'needs 2 more  lvl 54/20');
+    assert.equal(rows['pserv-0'].details, '');
+    assert.equal(rows.home.details, '');
+});
+
+/** Runs `draw` with a fake React that records elements as plain objects. */
+function drawn(t, rows) {
+    const printed = [];
+
+    globalThis.React = { createElement: (type, props, ...children) => ({ type, props, children }) };
+    t.after(() => {
+        delete globalThis.React;
+    });
+
+    draw({ printRaw: (node) => printed.push(node) }, rows);
+
+    return Object.fromEntries(printed[0].children.map((line) => [line.props.key, line.children]));
+}
+
+test('only [backdoor] is the link; the space before it is outside', (t) => {
+    const n00dles = drawn(t, networkRows(snapshot(), 20)).n00dles;
+    const link = n00dles.find((part) => part?.children?.[0] === '[backdoor]');
+
+    assert.ok(link, 'the link text is exactly [backdoor]');
+    assert.equal(n00dles[n00dles.indexOf(link) - 1], '  ');
+});
+
+test('a rooted name is dim green, an unrooted one keeps its green', (t) => {
+    const lines = drawn(t, networkRows(snapshot(), 20));
+    const nameColour = (host) => lines[host][1].props.style.color;
+
+    assert.equal(nameColour('n00dles'), '#4f8a4f');
+    assert.equal(nameColour('foodnstuff'), '#080');
 });
 
 test('the root status counts the openers still missing', () => {
-    assert.equal(rootStatus(record({ rooted: true, portsNeeded: 5 }), 0), 'rooted');
+    assert.equal(rootStatus(record({ rooted: true, portsNeeded: 5 }), 0), null);
     assert.equal(rootStatus(record({ portsNeeded: 2 }), 2), 'crack now');
     assert.equal(rootStatus(record({ portsNeeded: 5 }), 2), 'needs 3 more');
 });

@@ -1,7 +1,7 @@
 // Draws the network tree from the snapshot in its own log window and redraws
 // it on an interval. Clicking a name types its connect route into the
 // Terminal; a [backdoor] link types the route and `backdoor`.
-import { formatMoney, formatRam, getConfiguration } from './helpers.js';
+import { getConfiguration } from './helpers.js';
 import { canBackdoor, readSnapshot } from './lib/snapshot.js';
 import { typeCommand } from './lib/terminal.js';
 
@@ -12,6 +12,10 @@ const argsSchema = [
 
 const WINDOW_WIDTH = 640;
 const WINDOW_HEIGHT = 520;
+
+const ROOTED_COLOUR = '#4f8a4f';
+const UNROOTED_COLOUR = '#080';
+const BACKDOOR_COLOUR = '#0ff';
 
 /**
  * One line of the tree.
@@ -31,13 +35,14 @@ export function autocomplete(data) {
 
 //----------------------------------------------------------------------------
 /**
- * Where a server stands for root: rooted, crackable now, or how many more
- * port openers it needs.
+ * Where an unrooted server stands: crackable now, or how many more port
+ * openers it needs. A rooted one shows its colour instead of a word.
  * @param {import('./lib/snapshot.js').ServerRecord} server
  * @param {number} openerCount
+ * @returns {string | null} null when rooted
  */
 export function rootStatus(server, openerCount) {
-    if (server.rooted) return 'rooted';
+    if (server.rooted) return null;
 
     const missing = server.portsNeeded - openerCount;
 
@@ -62,13 +67,8 @@ export function networkRows(snapshot, hackLevel) {
 
     const visit = (server, indent, branch) => {
         const facts = server.ours
-            ? [formatRam(server.maxRam)]
-            : [
-                  rootStatus(server, snapshot.openers.length),
-                  `lvl ${server.hackLevelNeeded}/${hackLevel}`,
-                  formatRam(server.maxRam),
-                  formatMoney(server.maxMoney),
-              ];
+            ? []
+            : [rootStatus(server, snapshot.openers.length), `lvl ${server.hackLevelNeeded}/${hackLevel}`];
 
         rows.push({
             hostname: server.hostname,
@@ -76,7 +76,7 @@ export function networkRows(snapshot, hackLevel) {
             route: server.route,
             backdoorCommand: canBackdoor(server, hackLevel) ? `${server.route};backdoor` : null,
             rooted: server.rooted,
-            details: facts.join('  '),
+            details: facts.filter((fact) => fact !== null).join('  '),
         });
 
         const below = children.get(server.hostname) ?? [];
@@ -105,7 +105,7 @@ function typeOrSay(ns, command) {
  * @param {NS} ns
  * @param {Row[]} rows
  */
-function draw(ns, rows) {
+export function draw(ns, rows) {
     /** @type {any} */
     const React = /** @type {any} */ (globalThis).React;
     const link = { cursor: 'pointer', textDecoration: 'underline' };
@@ -117,16 +117,20 @@ function draw(ns, rows) {
             row.tree,
             React.createElement(
                 'span',
-                { style: { ...link, color: row.rooted ? '#6f3' : '#080' }, onClick: () => typeOrSay(ns, row.route) },
+                {
+                    style: { ...link, color: row.rooted ? ROOTED_COLOUR : UNROOTED_COLOUR },
+                    onClick: () => typeOrSay(ns, row.route),
+                },
                 row.hostname,
             ),
-            `  ${row.details}`,
+            row.details === '' ? null : `  ${row.details}`,
+            row.backdoorCommand === null ? null : '  ',
             row.backdoorCommand === null
                 ? null
                 : React.createElement(
                       'span',
-                      { style: { ...link, color: '#0ff' }, onClick: () => typeOrSay(ns, row.backdoorCommand) },
-                      '  [backdoor]',
+                      { style: { ...link, color: BACKDOOR_COLOUR }, onClick: () => typeOrSay(ns, row.backdoorCommand) },
+                      '[backdoor]',
                   ),
         ),
     );
