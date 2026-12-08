@@ -5,8 +5,9 @@
 // The copy on home crawls its own neighbour (darkweb) and is the collector:
 // copies on darknet servers send a report to a port each loop, and it
 // merges them into the two files in lib/darknet.js. A copy on a darknet
-// server leaves cache opening and RAM freeing to darknet-loot.js and spare
-// RAM to darknet-phish.js, so the looping script stays small.
+// server leaves cache opening to darknet-loot.js, freeing blocked RAM (its
+// own or a neighbour's) to darknet-free-ram.js and spare RAM to
+// darknet-phish.js, so the looping script stays small.
 import { getConfiguration, log } from './helpers.js';
 import {
     AUTH_FAILURE,
@@ -16,6 +17,7 @@ import {
     DETAILS_FILE,
     emptyDetails,
     emptyTree,
+    FREE_RAM_SCRIPT,
     fieldsFromDetails,
     LOOT_SCRIPT,
     MIGRATE_SCRIPT,
@@ -43,8 +45,8 @@ export const argsSchema = [
     ['retry-delay', 300000], // Milliseconds before a server that could not be cracked is tried again
     ['phish-reserve-ram', 0], // GB of a cracked server's RAM to leave free of phishing
     ['no-spread', false], // Do not copy this script onto cracked servers
-    ['no-loot', false], // Do not run darknet-loot.js (open .cache files, free blocked RAM)
-    ['keep-blocked-ram', false], // Loot caches but do not call memoryReallocation
+    ['no-loot', false], // Do not run darknet-loot.js (open .cache files)
+    ['keep-blocked-ram', false], // Do not run darknet-free-ram.js (memoryReallocation)
     ['no-phish', false], // Do not fill spare RAM with darknet-phish.js
     // Stasis link: darknet-stasis.js costs 12 GB of RAM for setStasisLink,
     // takes up to 30 s, and spends one of the few links the game allows at
@@ -284,8 +286,47 @@ export async function crawlOnce(ns, options, host, state) {
 
 //----------------------------------------------------------------------------
 /**
- * On a darknet server: loot it, put spare RAM to phishing, and the
- * default-off actions.
+ * Starts darknet-free-ram.js, with every thread that fits, on each blocked
+ * server this copy should free: its own, then each cracked neighbour
+ * without room for a crawler and a thread of its own to free itself, which
+ * includes one blocked entirely.
+ * @param {NS} ns
+ * @param {string} host
+ * @param {string} port
+ * @param {boolean} blocked whether this server has blocked RAM
+ * @param {import('./lib/darknet.js').Report} report this loop's
+ */
+function freeBlockedRam(ns, host, port, blocked, report) {
+    const freeRam = ns.getScriptRam(FREE_RAM_SCRIPT, host);
+    const selfHelp = ns.getScriptRam(CRAWLER_SCRIPT, host) + freeRam;
+    const targets = blocked ? [host] : [];
+
+    for (const [name, fields] of Object.entries(report.servers))
+        if (
+            name !== host &&
+            fields.status === 'cracked' &&
+            (fields.blockedRam ?? 0) > 0 &&
+            ns.getServerMaxRam(name) - ns.getServerUsedRam(name) < selfHelp
+        )
+            targets.push(name);
+
+    for (const target of targets) {
+        const threads = Math.floor((ns.getServerMaxRam(host) - ns.getServerUsedRam(host)) / freeRam);
+
+        if (threads < 1) return;
+
+        ns.exec(FREE_RAM_SCRIPT, host, { threads, preventDuplicates: true }, '--target', target, '--report-port', port);
+    }
+}
+
+//----------------------------------------------------------------------------
+/**
+ * On a darknet server: open any caches, free blocked RAM (its own, then a
+ * neighbour's), the default-off actions, then, once nothing is left to loot
+ * here, phishing with what is left. Freeing the block drops one more cache,
+ * which the next loop opens. A cache that appears later (phishing drops one
+ * now and then) stops the phishers so the opener fits; the loop after that
+ * starts them again.
  * @param {NS} ns
  * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
  * @param {string} host
@@ -294,20 +335,23 @@ export async function crawlOnce(ns, options, host, state) {
  */
 export function tendSelf(ns, options, host, state, report) {
     const port = String(options['report-port']);
-    let reserve = Number(options['phish-reserve-ram']);
+    const spare = () => ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
+    const blocked = !options['keep-blocked-ram'] && ns.dnet.getServerDetails(host).blockedRam > 0;
+    const caches = !options['no-loot'] && ns.ls(host, '.cache').length > 0;
+    const running = ns.ps(host);
 
-    if (!options['no-loot']) {
+    if (caches && !running.some((process) => process.filename === LOOT_SCRIPT)) {
         const lootArgs = ['--report-port', port];
-
-        if (options['keep-blocked-ram']) lootArgs.push('--keep-blocked-ram');
 
         if (options['storm-seed']) lootArgs.push('--storm-seed');
 
-        ns.exec(LOOT_SCRIPT, host, { preventDuplicates: true }, ...lootArgs);
+        if (spare() < ns.getScriptRam(LOOT_SCRIPT, host))
+            for (const process of running) if (process.filename === PHISH_SCRIPT) ns.kill(process.pid);
 
-        // Phishing never takes the room the next loot run needs.
-        reserve += ns.getScriptRam(LOOT_SCRIPT, host);
+        ns.exec(LOOT_SCRIPT, host, { preventDuplicates: true }, ...lootArgs);
     }
+
+    if (!options['keep-blocked-ram']) freeBlockedRam(ns, host, port, blocked, report);
 
     if (options['stasis-link'] && !state.stasisTried)
         state.stasisTried = ns.exec(STASIS_SCRIPT, host, { preventDuplicates: true }, '--report-port', port) !== 0;
@@ -321,12 +365,11 @@ export function tendSelf(ns, options, host, state, report) {
             state.migrating.add(movable[0]);
     }
 
-    if (!options['no-phish']) {
-        const spare = ns.getServerMaxRam(host) - ns.getServerUsedRam(host) - reserve;
-        const threads = Math.floor(spare / ns.getScriptRam(PHISH_SCRIPT, host));
+    if (options['no-phish'] || caches || blocked) return;
 
-        if (threads > 0) ns.exec(PHISH_SCRIPT, host, threads);
-    }
+    const threads = Math.floor((spare() - Number(options['phish-reserve-ram'])) / ns.getScriptRam(PHISH_SCRIPT, host));
+
+    if (threads > 0) ns.exec(PHISH_SCRIPT, host, threads);
 }
 
 //----------------------------------------------------------------------------

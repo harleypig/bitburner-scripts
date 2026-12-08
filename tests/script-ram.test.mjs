@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { test } from 'node:test';
+
 import { scriptRam } from './lib/game-ram.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
@@ -14,12 +15,20 @@ import { repoDir } from './lib/game-source.mjs';
 // smallest darknet server has 16 GB and up to 1 GB of it blocked
 // (src/DarkNet/effects/ramblock.ts getRamBlock).
 const RAM_BUDGET = {
-    'darknet-crawler.js': 6.5,
-    'darknet-loot.js': 5.2,
+    'darknet-crawler.js': 6.1,
+    'darknet-loot.js': 4.05,
+    'darknet-free-ram.js': 2.6,
     'darknet-phish.js': 3.6,
-    'darknet-stasis.js': 13.7,
+    'darknet-stasis.js': 13.65,
     'darknet-migrate.js': 5.6,
 };
+
+const SMALLEST_SERVER_RAM = 16;
+const SMALLEST_SERVER_MAX_BLOCK = 1;
+
+const measured = {};
+
+for (const script of Object.keys(RAM_BUDGET)) measured[script] = (await scriptRam(script)).cost;
 
 for (const [script, budget] of Object.entries(RAM_BUDGET)) {
     test(`${script} costs at most ${budget} GB`, async () => {
@@ -54,3 +63,10 @@ for (const script of Object.keys(RAM_BUDGET)) {
         assert.deepEqual(phantom, [], 'a name in the script matches these ns functions; rename it');
     });
 }
+
+test('the crawler, the looter and one phishing thread fit the smallest darknet server', () => {
+    const unblocked = SMALLEST_SERVER_RAM - SMALLEST_SERVER_MAX_BLOCK;
+    const total = measured['darknet-crawler.js'] + measured['darknet-loot.js'] + measured['darknet-phish.js'];
+
+    assert.ok(total <= unblocked, `${total} GB needed, ${unblocked} GB unblocked`);
+});
