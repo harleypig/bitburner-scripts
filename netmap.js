@@ -55,8 +55,8 @@ export function rootStatus(server, openerCount) {
 
 //----------------------------------------------------------------------------
 /**
- * The tree as rows, home first and each server under its parent, drawn the
- * way scan.js draws it.
+ * The tree as rows, home first and each server under its parent, drawn and
+ * ordered the way scan.js draws and orders it.
  * @param {import('./lib/snapshot.js').Snapshot} snapshot
  * @param {number} hackLevel the player's current hacking level
  * @returns {Row[]}
@@ -66,6 +66,25 @@ export function networkRows(snapshot, hackLevel) {
 
     for (const server of snapshot.servers)
         if (server.parent !== null) children.set(server.parent, [...(children.get(server.parent) ?? []), server]);
+
+    // scan.js's `ordering`, from the snapshot alone: a server's connections
+    // are its children and its parent. Siblings arrive in scan order, and
+    // the sort is stable, so a full tie keeps it, as in scan.js.
+    const depths = new Map();
+    const depth = (server) => {
+        if (!depths.has(server.hostname)) {
+            const below = children.get(server.hostname) ?? [];
+            depths.set(server.hostname, below.length === 0 ? 0 : 1 + Math.max(...below.map(depth)));
+        }
+
+        return depths.get(server.hostname);
+    };
+    const connections = (server) => (children.get(server.hostname) ?? []).length + (server.parent === null ? 0 : 1);
+    const ordering = (a, b) =>
+        depth(a) - depth(b) ||
+        connections(a) - connections(b) ||
+        Number(b.ours) - Number(a.ours) ||
+        a.hostname.slice(0, 2).toLowerCase().localeCompare(b.hostname.slice(0, 2).toLowerCase());
 
     const rows = [];
 
@@ -81,7 +100,7 @@ export function networkRows(snapshot, hackLevel) {
             level: server.ours || server.backdoored ? null : server.hackLevelNeeded,
         });
 
-        const below = children.get(server.hostname) ?? [];
+        const below = [...(children.get(server.hostname) ?? [])].sort(ordering);
         const childIndent = server.parent === null ? '' : indent + (branch === '┣ ' ? '┃ ' : '  ');
 
         for (const [i, child] of below.entries()) visit(child, childIndent, i < below.length - 1 ? '┣ ' : '┗ ');

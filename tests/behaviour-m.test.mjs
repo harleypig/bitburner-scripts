@@ -111,8 +111,12 @@ test('rows draw the tree like scan.js, home first and each server under its pare
 
     assert.deepEqual(
         rows.map((r) => r.tree + r.hostname),
-        ['home', '┣ n00dles', '┃ ┗ CSEC', '┣ foodnstuff', '┗ pserv-0'],
+        ['home', '┣ pserv-0', '┣ foodnstuff', '┗ n00dles', '  ┗ CSEC'],
     );
+
+    const deeper = Object.fromEntries(networkRows(orderingSnapshot(), 1).map((r) => [r.hostname, r.tree]));
+
+    assert.equal(deeper['fewer-1'], '┃ ┃ ┗ ', 'a bar continues past a sibling still to come');
 });
 
 test('each row says where an unrooted server stands, and shows no money, RAM or rooted word', () => {
@@ -240,6 +244,59 @@ test('no lvl or slash text is drawn', (t) => {
         .join('\n');
 
     assert.doesNotMatch(drawnText, /lvl|\//);
+});
+
+/**
+ * Under home, one parent per sort key, each with two children that differ
+ * only in that key, listed in the order a scan would return them. Every key
+ * after the one under test favours the other child, and the scan order
+ * favours the wrong one, so dropping the key flips the pair.
+ */
+function orderingSnapshot() {
+    const servers = [record({ hostname: 'home', parent: null, rooted: true, ours: true })];
+    const add = (hostname, parent, fields = {}) => servers.push(record({ hostname, parent, ...fields }));
+
+    for (const parent of ['p-depth', 'p-conn', 'p-ours', 'p-name', 'p-tie']) add(parent, 'home');
+
+    // Depth: zz-shallow has three leaves (depth 1, 4 connections), aa-deep a
+    // chain of two (depth 2, 2 connections).
+    add('aa-deep', 'p-depth');
+    add('zz-shallow', 'p-depth');
+    add('deep-1', 'aa-deep');
+    add('deep-2', 'deep-1');
+    for (const leaf of ['s-1', 's-2', 's-3']) add(leaf, 'zz-shallow');
+
+    // Connections: both depth 1; aa-more has two leaves, zz-fewer one.
+    add('aa-more', 'p-conn');
+    add('zz-fewer', 'p-conn');
+    add('more-1', 'aa-more');
+    add('more-2', 'aa-more');
+    add('fewer-1', 'zz-fewer');
+
+    // Purchased: two leaves; zz-ours is bought by the player.
+    add('aa-theirs', 'p-ours');
+    add('zz-ours', 'p-ours', { ours: true, rooted: true });
+
+    // Name: two leaves; only the first two characters count.
+    add('bb-first-scanned', 'p-name');
+    add('aa-second-scanned', 'p-name');
+
+    // A full tie on every key, the first two characters included.
+    add('cc-zulu', 'p-tie');
+    add('cc-alpha', 'p-tie');
+
+    return { version: 1, takenAt: 0, openers: [], servers };
+}
+
+test('siblings are sorted as scan.js sorts them', () => {
+    const order = networkRows(orderingSnapshot(), 1).map((row) => row.hostname);
+    const before = (a, b) => order.indexOf(a) < order.indexOf(b);
+
+    assert.ok(before('zz-shallow', 'aa-deep'), 'smaller sub-tree first');
+    assert.ok(before('zz-fewer', 'aa-more'), 'fewer connections first');
+    assert.ok(before('zz-ours', 'aa-theirs'), 'purchased first');
+    assert.ok(before('aa-second-scanned', 'bb-first-scanned'), 'first two characters of the name');
+    assert.ok(before('cc-zulu', 'cc-alpha'), 'a full tie keeps scan order');
 });
 
 test('the root status counts the openers still missing', () => {
