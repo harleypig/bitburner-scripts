@@ -1,20 +1,50 @@
-// Drives darknet-crawler.js, darknet-loot.js and minder.js's darknet service
-// under Node against a fake darknet. Whether the game's darknet behaves as
-// the fake does, and whether a crack or a copy works there, can only be seen
-// in the game.
+// Drives darknet-crawler.js, darknet-loot.js, darknet-free-ram.js and
+// minder.js's darknet service under Node against a fake darknet, with each
+// script's RAM as the game's calculator measures it. Whether the game's
+// darknet behaves as the fake does, and whether a crack or a copy works
+// there, can only be seen in the game.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
 import { fakeDarknet, stop } from './lib/fake-darknet.mjs';
 import { fakeNetwork } from './lib/fake-network.mjs';
+import { scriptRam } from './lib/game-ram.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
 const crawler = await import(join(repoDir, 'darknet-crawler.js'));
 const loot = await import(join(repoDir, 'darknet-loot.js'));
+const freeRam = await import(join(repoDir, 'darknet-free-ram.js'));
 const minder = await import(join(repoDir, 'minder.js'));
-const { CRAWLER_FILES, DETAILS_FILE, LOOT_SCRIPT, MIGRATE_SCRIPT, PHISH_SCRIPT, STASIS_SCRIPT, TREE_FILE } =
-    await import(join(repoDir, 'lib', 'darknet.js'));
+const {
+    CRAWLER_FILES,
+    CRAWLER_SCRIPT,
+    DETAILS_FILE,
+    FREE_RAM_SCRIPT,
+    LOOT_SCRIPT,
+    MIGRATE_SCRIPT,
+    PHISH_SCRIPT,
+    STASIS_SCRIPT,
+    TREE_FILE,
+} = await import(join(repoDir, 'lib', 'darknet.js'));
+
+const RAM = Object.fromEntries(
+    await Promise.all(
+        [CRAWLER_SCRIPT, LOOT_SCRIPT, FREE_RAM_SCRIPT, PHISH_SCRIPT, STASIS_SCRIPT, MIGRATE_SCRIPT].map(
+            async (script) => [script, (await scriptRam(script)).cost],
+        ),
+    ),
+);
+
+/** The game makes darkweb 16 GB with nothing blocked (NetworkGenerator.ts). */
+const DARKWEB_RAM = 16;
+
+/** A fake darknet with home's copy of the crawler files and measured RAM. */
+function fakeWithRam(servers, opts = {}) {
+    const homeFiles = Object.fromEntries(CRAWLER_FILES.map((file) => [file, `// ${file}`]));
+
+    return fakeDarknet(servers, { files: { home: homeFiles }, ram: RAM, ...opts });
+}
 
 /**
  * darkweb, on home, links to an offline server, one that drops during an
@@ -22,11 +52,13 @@ const { CRAWLER_FILES, DETAILS_FILE, LOOT_SCRIPT, MIGRATE_SCRIPT, PHISH_SCRIPT, 
  * password; past the DeskMemo lies a ZeroLogon.
  */
 function darknet({ homePrograms = [], memoPrograms = [] } = {}) {
-    const homeFiles = Object.fromEntries(CRAWLER_FILES.map((file) => [file, `// ${file}`]));
-
-    return fakeDarknet(
+    return fakeWithRam(
         {
-            darkweb: { links: ['gone-1', 'drop-1', 'mystery-1', 'stray-1', 'memo-1'], maxRam: 0, stationary: true },
+            darkweb: {
+                links: ['gone-1', 'drop-1', 'mystery-1', 'stray-1', 'memo-1'],
+                maxRam: DARKWEB_RAM,
+                stationary: true,
+            },
             'gone-1': { links: ['darkweb'], offline: true },
             'drop-1': { links: ['darkweb'], modelId: 'Laika4', password: 'max', dropsOnAuth: true },
             // A dog name the game never uses: the solver runs out.
@@ -50,7 +82,7 @@ function darknet({ homePrograms = [], memoPrograms = [] } = {}) {
             },
             'deep-1': { links: ['memo-1'], modelId: 'ZeroLogon', password: '', maxRam: 8 },
         },
-        { files: { home: homeFiles }, homePrograms },
+        { homePrograms },
     );
 }
 
@@ -59,7 +91,11 @@ function darknet({ homePrograms = [], memoPrograms = [] } = {}) {
  * process.
  */
 async function run(fake, script, host, args = [], loops = 1) {
-    const ns = fake.nsFor(host, args, { loops, script: script === loot ? LOOT_SCRIPT : 'darknet-crawler.js' });
+    const name = new Map([
+        [loot, LOOT_SCRIPT],
+        [freeRam, FREE_RAM_SCRIPT],
+    ]).get(script);
+    const ns = fake.nsFor(host, args, { loops, script: name ?? CRAWLER_SCRIPT });
 
     try {
         await script.main(ns);
@@ -143,22 +179,39 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
     assert.ok('darkweb' in JSON.parse(fake.world.files['memo-1'][DETAILS_FILE]).servers);
 
     // The copy on memo-1 takes a session on its own server, starts the
-    // looter, fills the rest with phishing, and crawls on to deep-1.
-    await run(fake, crawler, 'memo-1', copyArgs(fake, 'memo-1'));
-    const fromMemo = fake.world.execs.filter((e) => e.from === 'memo-1');
+    // looter, frees its blocked RAM with every thread left, holds phishing
+    // back while there is loot, and crawls on to deep-1.
+    const memoArgs = copyArgs(fake, 'memo-1');
+
+    await run(fake, crawler, 'memo-1', memoArgs);
+    const onMemo = () =>
+        fake.world.execs.filter((e) => e.host === 'memo-1' && e.from === 'memo-1').map((e) => [e.file, e.threads]);
+    const freeThreads = Math.floor((32 - 8 - RAM[CRAWLER_SCRIPT] - RAM[LOOT_SCRIPT]) / RAM[FREE_RAM_SCRIPT]);
 
     assert.ok(fake.world.calls.some(([name, host]) => name === 'connectToSession' && host === 'memo-1'));
-    assert.deepEqual(
-        fromMemo.filter((e) => e.host === 'memo-1').map((e) => [e.file, e.threads, e.args]),
-        [
-            [LOOT_SCRIPT, 1, ['--report-port', '20']],
-            // The fake counts no RAM in use: (32 - 4 kept for looting) / 4.
-            [PHISH_SCRIPT, 7, []],
-        ],
+    assert.deepEqual(onMemo(), [
+        [LOOT_SCRIPT, 1],
+        [FREE_RAM_SCRIPT, freeThreads],
+    ]);
+    assert.ok(
+        fake.world.execs.some(
+            (e) => e.from === 'memo-1' && e.host === 'deep-1' && e.file === CRAWLER_SCRIPT && e.pid !== 0,
+        ),
     );
-    assert.ok(fromMemo.some((e) => e.host === 'deep-1' && e.file === 'darknet-crawler.js' && e.pid !== 0));
 
+    // The looter and the freer finish; the freed block leaves a cache, the
+    // next loop opens it, and the loop after that phishes with all the rest.
     await run(fake, loot, 'memo-1', ['--report-port', '20']);
+    await run(fake, freeRam, 'memo-1', ['--target', 'memo-1', '--report-port', '20']);
+    await run(fake, crawler, 'memo-1', memoArgs);
+    await run(fake, loot, 'memo-1', ['--report-port', '20']);
+    await run(fake, crawler, 'memo-1', memoArgs);
+
+    assert.deepEqual(onMemo().slice(2), [
+        [LOOT_SCRIPT, 1],
+        [PHISH_SCRIPT, Math.floor((32 - RAM[CRAWLER_SCRIPT]) / RAM[PHISH_SCRIPT])],
+    ]);
+
     await run(fake, crawler, 'home');
 
     assert.deepEqual(
@@ -171,6 +224,114 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
     assert.equal(details.servers['memo-1'].loot.caches, 2);
     assert.equal(details.servers['memo-1'].loot.reallocations, 2);
     assert.equal(details.servers['deep-1'].password, '');
+});
+
+/** Darkweb, on home, links to `servers`, each a ZeroLogon with no password. */
+function darkwebWith(servers) {
+    const neighbours = Object.fromEntries(
+        Object.entries(servers).map(([name, server]) => [
+            name,
+            { links: ['darkweb'], modelId: 'ZeroLogon', password: '', ...server },
+        ]),
+    );
+
+    return fakeWithRam({
+        darkweb: { links: Object.keys(servers), maxRam: DARKWEB_RAM, stationary: true },
+        ...neighbours,
+    });
+}
+
+/**
+ * What the crawler left running on `host`, as [script, threads]; run() ends
+ * the crawler's own process when its loop stops.
+ */
+function processesOn(fake, host) {
+    return fake.world.processes
+        .filter((p) => p.host === host && p.filename !== CRAWLER_SCRIPT)
+        .map((p) => [p.filename, p.threads]);
+}
+
+test('a server with room only for the crawler is freed by its parent, then looted and phished', async () => {
+    // 36.8 GB, the ≤64 GB case that blocks all but 8 GB (ramblock.ts).
+    const fake = darkwebWith({ 'tight-1': { maxRam: 36.8, blockedRam: 28.8 } });
+
+    await run(fake, crawler, 'home');
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+
+    const freer = fake.world.execs.find((e) => e.file === FREE_RAM_SCRIPT && e.pid !== 0);
+    const tightArgs = copyArgs(fake, 'tight-1');
+
+    assert.ok(tightArgs, 'the crawler fits in the 8 GB left');
+    assert.deepEqual(
+        [freer?.host, freer?.args, freer?.threads],
+        [
+            'darkweb',
+            ['--target', 'tight-1', '--report-port', '20'],
+            Math.floor((DARKWEB_RAM - RAM[CRAWLER_SCRIPT]) / RAM[FREE_RAM_SCRIPT]),
+        ],
+    );
+
+    // tight-1's own copy cannot fit a looter or a freer of its own.
+    await run(fake, crawler, 'tight-1', tightArgs);
+    assert.deepEqual(processesOn(fake, 'tight-1'), []);
+
+    await run(fake, freeRam, 'darkweb', freer.args);
+    assert.equal(fake.world.servers['tight-1'].blockedRam, 0);
+
+    await run(fake, crawler, 'tight-1', tightArgs);
+    await run(fake, loot, 'tight-1', ['--report-port', '20']);
+    await run(fake, crawler, 'tight-1', tightArgs);
+
+    assert.deepEqual(fake.world.servers['tight-1'].caches, [], 'the cache the freed block left was opened');
+    assert.deepEqual(processesOn(fake, 'tight-1'), [
+        [PHISH_SCRIPT, Math.floor((36.8 - RAM[CRAWLER_SCRIPT]) / RAM[PHISH_SCRIPT])],
+    ]);
+});
+
+test('a fully blocked server is freed by its parent, which then spreads to it', async () => {
+    const fake = darkwebWith({ 'full-1': { maxRam: 128, blockedRam: 128 } });
+
+    await run(fake, crawler, 'home');
+
+    const darkwebArgs = copyArgs(fake, 'darkweb');
+
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+    assert.equal(copyArgs(fake, 'full-1'), undefined, 'nothing fits on it yet');
+
+    const freer = fake.world.execs.find((e) => e.file === FREE_RAM_SCRIPT && e.pid !== 0);
+
+    assert.deepEqual(freer?.args, ['--target', 'full-1', '--report-port', '20']);
+
+    await run(fake, freeRam, 'darkweb', freer.args);
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+
+    assert.ok(copyArgs(fake, 'full-1'), 'the crawler was copied on once it fitted');
+});
+
+test('a 16 GB server with nothing blocked runs the crawler and phishing, and makes room for a new cache', async () => {
+    const fake = darkwebWith({});
+
+    await run(fake, crawler, 'home');
+
+    const darkwebArgs = copyArgs(fake, 'darkweb');
+    const phishThreads = Math.floor((DARKWEB_RAM - RAM[CRAWLER_SCRIPT]) / RAM[PHISH_SCRIPT]);
+
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+    assert.ok(phishThreads >= 1);
+    assert.deepEqual(processesOn(fake, 'darkweb'), [[PHISH_SCRIPT, phishThreads]]);
+
+    // Phishing dropped a cache, and the opener does not fit beside the
+    // phishers: they stop, the opener runs, and phishing starts again.
+    fake.world.servers.darkweb.caches = ['phish_1.cache'];
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+
+    assert.equal(fake.world.kills.length, 1);
+    assert.deepEqual(processesOn(fake, 'darkweb'), [[LOOT_SCRIPT, 1]]);
+
+    await run(fake, loot, 'darkweb', ['--report-port', '20']);
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+
+    assert.deepEqual(processesOn(fake, 'darkweb'), [[PHISH_SCRIPT, phishThreads]]);
 });
 
 test('a model with no solver is recorded with its hint and logs, then left alone', async () => {

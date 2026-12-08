@@ -4,7 +4,9 @@
 // one PID, scp and exec onto a darknet server need a session, darkweb always
 // counts as authenticated, failed attempts are logged as JSON for heartbleed,
 // an offline server answers getServerDetails with isOnline false, and an
-// empty port reads as 'NULL PORT DATA'.
+// empty port reads as 'NULL PORT DATA'. Blocked RAM counts as used RAM
+// (src/DarkNet/effects/ramblock.ts), and exec refuses a script whose RAM
+// does not fit, as the game does.
 
 /**
  * @typedef {object} FakeDarknetServer
@@ -24,6 +26,9 @@
  */
 
 export const stop = new Error('stop the script loop');
+
+/** What a script missing from the `ram` option costs, in GB. */
+const DEFAULT_SCRIPT_RAM = 4;
 
 /**
  * Parses args the way the game's ns.flags does (the `arg` library): a
@@ -55,8 +60,9 @@ function parseFlags(schema, args) {
  * @param {object} [opts]
  * @param {Record<string, Record<string, string>>} [opts.files] text files per host
  * @param {string[]} [opts.homePrograms]
+ * @param {Record<string, number>} [opts.ram] GB per thread of each script; others cost DEFAULT_SCRIPT_RAM
  */
-export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
+export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} } = {}) {
     const world = {
         servers: { home: { links: ['darkweb'], maxRam: 64, programs: homePrograms }, ...servers },
         files: { home: {}, ...files },
@@ -64,6 +70,7 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
         sessions: new Set(),
         processes: [],
         execs: [],
+        kills: [],
         scps: [],
         attempts: [],
         calls: [],
@@ -79,6 +86,13 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
     const server = (name) => world.servers[name];
 
     const darknetServer = (name) => name !== 'home' && server(name) !== undefined && !server(name).offline;
+
+    const scriptRam = (file) => ram[file] ?? DEFAULT_SCRIPT_RAM;
+
+    const usedRam = (name) =>
+        (server(name)?.usedRam ?? 0) +
+        (server(name)?.blockedRam ?? 0) +
+        world.processes.filter((p) => p.host === name).reduce((sum, p) => sum + scriptRam(p.filename) * p.threads, 0);
 
     /**
      * The `ns` one process sees.
@@ -119,8 +133,8 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
                 world.files[target]?.[file] !== undefined || (server(target)?.programs ?? []).includes(file),
             ps: (target) => world.processes.filter((p) => p.host === target),
             getServerMaxRam: (target) => server(target)?.maxRam ?? 0,
-            getServerUsedRam: (target) => server(target)?.usedRam ?? 0,
-            getScriptRam: () => 4,
+            getServerUsedRam: (target) => usedRam(target),
+            getScriptRam: (file) => scriptRam(file),
             sleep: async () => {
                 sleeps++;
                 if (sleeps >= loops) throw stop;
@@ -146,9 +160,17 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
                     (p) => p.host === target && p.filename === file && p.args.join() === execArgs.join(),
                 );
                 if (options?.preventDuplicates && duplicate) return 0;
+                if (!(threads >= 1) || scriptRam(file) * threads > (server(target)?.maxRam ?? 0) - usedRam(target))
+                    return 0;
                 record.pid = world.nextPid++;
                 world.processes.push({ host: target, filename: file, args: execArgs, pid: record.pid, threads });
                 return record.pid;
+            },
+            kill: (killPid) => {
+                const before = world.processes.length;
+                world.processes = world.processes.filter((p) => p.pid !== killPid);
+                world.kills.push({ from: host, pid: killPid });
+                return world.processes.length < before;
             },
             port: {
                 write: (_port, data) => {
@@ -219,7 +241,8 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
                     return { success: true, message: `opened ${file}` };
                 },
                 memoryReallocation: async (target) => {
-                    world.calls.push(['memoryReallocation', target]);
+                    world.calls.push(['memoryReallocation', target, host]);
+                    if (!connected(target)) return { success: false, code: 351, message: 'Direct Connection Required' };
                     const s = server(target);
                     if ((s.blockedRam ?? 0) <= 0) return { success: false, code: 454, message: 'No RAM' };
                     s.blockedRam = Math.max(0, s.blockedRam - 4);
@@ -247,7 +270,16 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [] } = {}) {
             },
         };
 
-        world.processes.push({ host, filename: script, args, pid, threads: 1 });
+        // A process exec started is the one this run plays, so its RAM is
+        // counted once.
+        const started = world.processes.find(
+            (p) => p.host === host && p.filename === script && p.args.join() === args.join() && !p.live,
+        );
+
+        if (started) {
+            started.live = true;
+            ns.pid = started.pid;
+        } else world.processes.push({ host, filename: script, args, pid, threads: 1, live: true });
 
         return ns;
     };
