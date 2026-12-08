@@ -227,7 +227,7 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
 });
 
 /** Darkweb, on home, links to `servers`, each a ZeroLogon with no password. */
-function darkwebWith(servers) {
+function darkwebWith(servers, darkwebRam = DARKWEB_RAM) {
     const neighbours = Object.fromEntries(
         Object.entries(servers).map(([name, server]) => [
             name,
@@ -236,7 +236,7 @@ function darkwebWith(servers) {
     );
 
     return fakeWithRam({
-        darkweb: { links: Object.keys(servers), maxRam: DARKWEB_RAM, stationary: true },
+        darkweb: { links: Object.keys(servers), maxRam: darkwebRam, stationary: true },
         ...neighbours,
     });
 }
@@ -262,14 +262,7 @@ test('a server with room only for the crawler is freed by its parent, then loote
     const tightArgs = copyArgs(fake, 'tight-1');
 
     assert.ok(tightArgs, 'the crawler fits in the 8 GB left');
-    assert.deepEqual(
-        [freer?.host, freer?.args, freer?.threads],
-        [
-            'darkweb',
-            ['--target', 'tight-1', '--report-port', '20'],
-            Math.floor((DARKWEB_RAM - RAM[CRAWLER_SCRIPT]) / RAM[FREE_RAM_SCRIPT]),
-        ],
-    );
+    assert.deepEqual([freer?.host, freer?.args], ['darkweb', ['--target', 'tight-1', '--report-port', '20']]);
 
     // tight-1's own copy cannot fit a looter or a freer of its own.
     await run(fake, crawler, 'tight-1', tightArgs);
@@ -286,6 +279,70 @@ test('a server with room only for the crawler is freed by its parent, then loote
     assert.deepEqual(processesOn(fake, 'tight-1'), [
         [PHISH_SCRIPT, Math.floor((36.8 - RAM[CRAWLER_SCRIPT]) / RAM[PHISH_SCRIPT])],
     ]);
+});
+
+/** Darkweb's RAM after the crawler: what freeing and phishing split. */
+const DARKWEB_POOL = DARKWEB_RAM - RAM[CRAWLER_SCRIPT];
+
+test('a parent frees a blocked neighbour and phishes, the freer within its share', async () => {
+    const fake = darkwebWith({ 'tight-1': { maxRam: 36.8, blockedRam: 28.8 } });
+
+    await run(fake, crawler, 'home');
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+
+    const freeThreads = Math.floor((0.5 * DARKWEB_POOL) / RAM[FREE_RAM_SCRIPT]);
+
+    assert.ok(freeThreads >= 1);
+    assert.deepEqual(processesOn(fake, 'darkweb'), [
+        [FREE_RAM_SCRIPT, freeThreads],
+        [PHISH_SCRIPT, Math.floor((DARKWEB_POOL - freeThreads * RAM[FREE_RAM_SCRIPT]) / RAM[PHISH_SCRIPT])],
+    ]);
+});
+
+test('a share of 1 gives freeing a neighbour all the spare RAM', async () => {
+    const fake = darkwebWith({ 'tight-1': { maxRam: 36.8, blockedRam: 28.8 } });
+
+    await run(fake, crawler, 'home', ['--free-neighbour-share', 1]);
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+
+    const freeThreads = Math.floor(DARKWEB_POOL / RAM[FREE_RAM_SCRIPT]);
+    const phishThreads = Math.floor((DARKWEB_POOL - freeThreads * RAM[FREE_RAM_SCRIPT]) / RAM[PHISH_SCRIPT]);
+
+    assert.deepEqual(processesOn(fake, 'darkweb'), [
+        [FREE_RAM_SCRIPT, freeThreads],
+        ...(phishThreads > 0 ? [[PHISH_SCRIPT, phishThreads]] : []),
+    ]);
+});
+
+test('a blocked neighbour that turns up later takes its share from the phishers, and gives it back', async () => {
+    const parentRam = 32;
+    const pool = parentRam - RAM[CRAWLER_SCRIPT];
+    const fake = darkwebWith({ 'full-1': { maxRam: 128, blockedRam: 128, offline: true } }, parentRam);
+    const phishTotal = () =>
+        fake.world.processes.filter((p) => p.filename === PHISH_SCRIPT).reduce((sum, p) => sum + p.threads, 0);
+
+    await run(fake, crawler, 'home');
+
+    const darkwebArgs = copyArgs(fake, 'darkweb');
+
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+    assert.equal(phishTotal(), Math.floor(pool / RAM[PHISH_SCRIPT]), 'all of it phishes');
+
+    fake.world.servers['full-1'].offline = false;
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+
+    const freeThreads = Math.floor((0.5 * pool) / RAM[FREE_RAM_SCRIPT]);
+    const freer = fake.world.execs.find((e) => e.file === FREE_RAM_SCRIPT && e.pid !== 0);
+
+    assert.deepEqual([freer?.args, freer?.threads], [['--target', 'full-1', '--report-port', '20'], freeThreads]);
+    assert.ok(fake.world.kills.length > 0, 'the phishers stopped to make room');
+    assert.equal(phishTotal(), Math.floor((pool - freeThreads * RAM[FREE_RAM_SCRIPT]) / RAM[PHISH_SCRIPT]));
+
+    // The freer exits; the next loop gives its RAM back to phishing.
+    await run(fake, freeRam, 'darkweb', freer.args);
+    await run(fake, crawler, 'darkweb', darkwebArgs);
+
+    assert.equal(phishTotal(), Math.floor(pool / RAM[PHISH_SCRIPT]));
 });
 
 test('a fully blocked server is freed by its parent, which then spreads to it', async () => {
