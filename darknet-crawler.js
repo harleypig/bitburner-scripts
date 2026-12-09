@@ -16,6 +16,7 @@ import {
     CRAWLER_FILES,
     CRAWLER_SCRIPT,
     CRAWLER_VERSION,
+    chooseKeepers,
     DARKNET_SCRIPTS,
     DETAILS_FILE,
     emptyDetails,
@@ -26,12 +27,15 @@ import {
     LOOT_SCRIPT,
     MIGRATE_SCRIPT,
     PHISH_SCRIPT,
+    publishKeepers,
     REQUEST_TIMEOUT,
     readDetails,
+    readKeepers,
     readTree,
     STASIS_SCRIPT,
     STORM_SEED,
     sendReport,
+    syncStasis,
     takeReports,
     writeDarknetFiles,
 } from './lib/darknet.js';
@@ -58,11 +62,21 @@ export const argsSchema = [
     ['no-loot', false], // Do not run darknet-loot.js (open .cache files)
     ['keep-blocked-ram', false], // Do not run darknet-free-ram.js (memoryReallocation)
     ['no-phish', false], // Do not fill spare RAM with darknet-phish.js
-    // Stasis link: darknet-stasis.js costs 12 GB of RAM for setStasisLink,
-    // takes up to 30 s, and spends one of the few links the game allows at
-    // once (getStasisLinkLimit). The server stops moving and going offline
-    // and gets a backdoor, which links leave out of the instability penalty.
-    ['stasis-link', false],
+    // Stasis links: a linked server is not movable, so a webstorm neither
+    // deletes, moves nor restarts it
+    // (src/DarkNet/utils/darknetNetworkUtils.ts); the link also sets its
+    // backdoor flag, which allows remote access to it.
+    // The game allows 1 link, plus 1 each for The Broken Wings, The Hammer
+    // and The Staff (src/DarkNet/effects/effects.ts). darknet-stasis.js
+    // costs 12 GB for setStasisLink and takes up to 30 s to link or unlink.
+    // Home keeps the links on the keepers: the cracked, movable servers
+    // scoring highest by maxRam × (--keeper-base + --keeper-step × depth),
+    // a linked one kept until a challenger beats it by --keeper-margin.
+    ['no-stasis-link', false],
+    ['keeper-port', 21], // Port home publishes the keepers on; any free port number but --report-port
+    ['keeper-base', 0.1], // Keeper score per GB at depth 0
+    ['keeper-step', 0.05], // Keeper score per GB added by each level of depth
+    ['keeper-margin', 1.25], // Times a linked server's score a challenger must beat to take its link
     // Forced migration: darknet-migrate.js costs 4 GB of RAM and 6 s per
     // induceServerMigration call, and moves a cracked neighbour, with the
     // copy on it, to another part of the darknet; the copies around it lose
@@ -564,13 +578,90 @@ function shareRam(ns, options, state, port, why, report) {
 
 //----------------------------------------------------------------------------
 /**
+ * Brings this server's stasis link in line with the keepers home last
+ * published: links it when it is a keeper, unlinks it when it is not, and
+ * does nothing before home has published. One darknet-stasis.js at a time;
+ * a later loop tries again until the link matches. Phishers are stopped to
+ * make room for it only when that is enough to fit it.
+ * @param {NS} ns
+ * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
+ * @param {CrawlState} state
+ * @param {string} port the report port
+ */
+function tendStasis(ns, options, state, port) {
+    const host = state.host;
+    const keepers = readKeepers(ns, Number(options['keeper-port']));
+
+    if (keepers === null) return;
+
+    const keeper = keepers.includes(host);
+
+    if (ns.dnet.getStasisLinkedServers().includes(host) === keeper) return;
+
+    const running = ns.ps(host);
+
+    if (running.some((process) => process.filename === STASIS_SCRIPT)) {
+        ns.print(`  ${STASIS_SCRIPT} is already running`);
+        return;
+    }
+
+    const stasisRam = scriptRamHere(ns, state, STASIS_SCRIPT);
+
+    if (stasisRam <= 0) return;
+
+    const phishers = running.filter((process) => process.filename === PHISH_SCRIPT);
+    const phishHeld = phishers.reduce((sum, process) => sum + process.threads * ns.getScriptRam(PHISH_SCRIPT, host), 0);
+    const spare = ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
+    const what = keeper ? 'link' : 'unlink';
+
+    if (spare + phishHeld < stasisRam) {
+        ns.print(`  not ${what}ing stasis: needs ${gb(stasisRam)}, has ${gb(spare)} with ${gb(phishHeld)} phishing`);
+        return;
+    }
+
+    if (spare < stasisRam) {
+        for (const process of phishers) ns.kill(process.pid);
+
+        event(ns, state, 'phish stop stasis', `stopped phishing so ${STASIS_SCRIPT} fits to ${what} ${host}`);
+    }
+
+    launch(ns, state, STASIS_SCRIPT, host, 1, keeper ? ['--report-port', port] : ['--report-port', port, '--unlink']);
+}
+
+//----------------------------------------------------------------------------
+/**
+ * On home: chooses the keepers from the details file and publishes them on
+ * --keeper-port for the copies, and keeps each record's `stasis` true to
+ * the game.
+ * @param {NS} ns
+ * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
+ * @param {CrawlState} state
+ */
+function keepStasis(ns, options, state) {
+    const linked = ns.dnet.getStasisLinkedServers();
+    const details = readDetails(ns) ?? emptyDetails();
+
+    if (syncStasis(details, linked)) writeDarknetFiles(ns, details, readTree(ns) ?? emptyTree());
+
+    const keepers = chooseKeepers(details.servers, linked, ns.dnet.getStasisLinkLimit(), {
+        base: Number(options['keeper-base']),
+        step: Number(options['keeper-step']),
+        margin: Number(options['keeper-margin']),
+    });
+
+    publishKeepers(ns, Number(options['keeper-port']), keepers);
+    event(ns, state, 'keepers', `stasis link keepers: ${keepers.join(', ') || 'none'}`);
+}
+
+//----------------------------------------------------------------------------
+/**
  * On a darknet server: open any caches, free its own blocked RAM with every
- * thread that fits, the default-off actions, then share what is left
- * between freeing a neighbour and, once nothing is left to loot here,
- * phishing (shareRam). Freeing the block drops one more cache, which the
- * next loop opens. A cache that appears later (phishing drops one now and
- * then) stops the phishers so the opener fits; the loop after that starts
- * them again.
+ * thread that fits, the stasis link and the default-off actions, then share
+ * what is left between freeing a neighbour and, once nothing is left to
+ * loot here, phishing (shareRam). Freeing the block drops one more cache,
+ * which the next loop opens. A cache that appears later (phishing drops one
+ * now and then) stops the phishers so the opener fits; the loop after that
+ * starts them again.
  * @param {NS} ns
  * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
  * @param {string} host
@@ -617,8 +708,7 @@ export function tendSelf(ns, options, host, state, report) {
         else ns.print(`  not freeing own ${gb(blockedRam)} block: no room (${gb(spare())} spare)`);
     }
 
-    if (options['stasis-link'] && !state.stasisTried)
-        state.stasisTried = launch(ns, state, STASIS_SCRIPT, host, 1, ['--report-port', port]) !== 0;
+    if (!options['no-stasis-link']) tendStasis(ns, options, state, port);
 
     if (options.migrate) {
         const online = Object.entries(report.servers).filter(([, fields]) => fields.online);
@@ -674,7 +764,6 @@ export function collectReports(ns, port, options) {
  * @property {Map<string, number>} retryAt when a server that could not be cracked is tried again
  * @property {Map<string, string>} cracked passwords this run found or confirmed
  * @property {Set<string>} logsTaken servers with no solver whose logs were captured
- * @property {boolean} stasisTried
  * @property {Set<string>} migrating
  * @property {string} host the server this copy runs on
  * @property {boolean} quiet --no-event-log
@@ -737,7 +826,6 @@ export async function main(ns) {
         retryAt: new Map(),
         cracked: new Map(),
         logsTaken: new Set(),
-        stasisTried: false,
         migrating: new Set(),
         host,
         quiet: Boolean(options['no-event-log']),
@@ -757,6 +845,8 @@ export async function main(ns) {
         }
 
         sendReport(ns, port, report);
+
+        if (!options['no-stasis-link']) keepStasis(ns, options, state);
 
         if (!state.quiet) appendEventLog(ns, state.events.splice(0), Number(options['event-log-lines']));
 

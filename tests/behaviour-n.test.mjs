@@ -15,11 +15,13 @@ import { repoDir } from './lib/game-source.mjs';
 const crawler = await import(join(repoDir, 'darknet-crawler.js'));
 const loot = await import(join(repoDir, 'darknet-loot.js'));
 const freeRam = await import(join(repoDir, 'darknet-free-ram.js'));
+const stasis = await import(join(repoDir, 'darknet-stasis.js'));
 const minder = await import(join(repoDir, 'minder.js'));
 const {
     CRAWLER_FILES,
     CRAWLER_SCRIPT,
     CRAWLER_VERSION,
+    chooseKeepers,
     DETAILS_FILE,
     EVENT_LOG_FILE,
     FREE_RAM_SCRIPT,
@@ -97,6 +99,7 @@ async function run(fake, script, host, args = [], loops = 1) {
     const name = new Map([
         [loot, LOOT_SCRIPT],
         [freeRam, FREE_RAM_SCRIPT],
+        [stasis, STASIS_SCRIPT],
     ]).get(script);
     const ns = fake.nsFor(host, args, { loops, script: name ?? CRAWLER_SCRIPT });
 
@@ -229,8 +232,11 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
     assert.equal(details.servers['deep-1'].password, '');
 });
 
-/** Darkweb, on home, links to `servers`, each a ZeroLogon with no password. */
-function darkwebWith(servers, darkwebRam = DARKWEB_RAM) {
+/**
+ * Darkweb, on home, links to `servers`, each a ZeroLogon with no password;
+ * `opts` go to the fake.
+ */
+function darkwebWith(servers, darkwebRam = DARKWEB_RAM, opts = {}) {
     const neighbours = Object.fromEntries(
         Object.entries(servers).map(([name, server]) => [
             name,
@@ -238,10 +244,13 @@ function darkwebWith(servers, darkwebRam = DARKWEB_RAM) {
         ]),
     );
 
-    return fakeWithRam({
-        darkweb: { links: Object.keys(servers), maxRam: darkwebRam, stationary: true },
-        ...neighbours,
-    });
+    return fakeWithRam(
+        {
+            darkweb: { links: Object.keys(servers), maxRam: darkwebRam, stationary: true },
+            ...neighbours,
+        },
+        opts,
+    );
 }
 
 /**
@@ -435,7 +444,8 @@ test('the event log keeps only its newest lines, and can be turned off', async (
     const lines = fake.world.files.home[EVENT_LOG_FILE].trim().split('\n');
 
     assert.equal(lines.length, 3);
-    assert.ok(lines.at(-1).includes(`started ${CRAWLER_SCRIPT} on darkweb`), lines.at(-1));
+    assert.ok(lines.at(-2).includes(`started ${CRAWLER_SCRIPT} on darkweb`), lines.join('\n'));
+    assert.ok(lines.at(-1).includes('stasis link keepers: none'), lines.join('\n'));
 
     const silent = darkwebWith({});
 
@@ -560,7 +570,7 @@ test('a server that is offline, or vanishes during an attempt, is recorded and t
     assert.equal(details.servers['memo-1'].status, 'cracked', 'servers after them were still crawled');
 });
 
-test('stasis links, migration and backdoors stay off, and the storm seed on, unless their flag says otherwise', async () => {
+test('migration and backdoors stay off, and the storm seed on, unless their flag says otherwise', async () => {
     const quiet = darknet({ memoPrograms: ['STORM_SEED.exe'] });
 
     await crawlTwoHops(quiet);
@@ -569,14 +579,13 @@ test('stasis links, migration and backdoors stay off, and the storm seed on, unl
 
     const quietFiles = quiet.world.execs.map((e) => e.file);
 
-    assert.equal(quietFiles.includes(STASIS_SCRIPT), false);
     assert.equal(quietFiles.includes(MIGRATE_SCRIPT), false);
     assert.equal(quiet.world.execs.find((e) => e.file === LOOT_SCRIPT).args.includes('--no-storm-seed'), false);
     assert.ok(quiet.world.calls.some(([name]) => name === 'unleashStormSeed'));
 
     // Set, each one is seen to act, so the checks above can fail.
     const loud = darknet({ memoPrograms: ['STORM_SEED.exe'] });
-    const flags = ['--stasis-link', '--migrate', '--no-storm-seed', '--backdoor'];
+    const flags = ['--migrate', '--no-storm-seed', '--backdoor'];
     const home = await run(loud, crawler, 'home', flags);
 
     await run(loud, crawler, 'darkweb', copyArgs(loud, 'darkweb'));
@@ -586,7 +595,6 @@ test('stasis links, migration and backdoors stay off, and the storm seed on, unl
 
     await run(loud, loot, 'memo-1', lootExec.args);
 
-    assert.ok(loud.world.execs.some((e) => e.file === STASIS_SCRIPT && e.host === 'memo-1'));
     assert.deepEqual(loud.world.execs.find((e) => e.file === MIGRATE_SCRIPT)?.args, ['deep-1']);
     assert.ok(lootExec.args.includes('--no-storm-seed'));
     assert.equal(
@@ -676,5 +684,204 @@ test('minder launches the crawler only once DarkscapeNavigator.exe is on home an
         }),
         [],
         'darknet switched off',
+    );
+});
+
+/** Weights as the crawler's defaults set them. */
+const WEIGHTS = { base: 0.1, step: 0.05, margin: 1.25 };
+
+/** A cracked, online, movable server record. */
+function keeperRecord(hostname, maxRam, depth, fields = {}) {
+    return { hostname, status: 'cracked', online: true, isStationary: false, maxRam, depth, ...fields };
+}
+
+/** Records keyed by hostname. */
+function byName(...records) {
+    return Object.fromEntries(records.map((record) => [record.hostname, record]));
+}
+
+test('chooseKeepers takes the top scorers by RAM and depth, up to the limit', () => {
+    // Scores: a 64 × 0.15 = 9.6, b 128 × 0.15 = 19.2, c 32 × 0.35 = 11.2.
+    const servers = byName(keeperRecord('a', 64, 1), keeperRecord('b', 128, 1), keeperRecord('c', 32, 5));
+
+    assert.deepEqual(chooseKeepers(servers, [], 2, WEIGHTS), ['b', 'c']);
+    assert.deepEqual(chooseKeepers(servers, [], 5, WEIGHTS), ['b', 'c', 'a']);
+    assert.deepEqual(chooseKeepers(servers, [], 0, WEIGHTS), []);
+    assert.deepEqual(chooseKeepers(servers, [], 2, { ...WEIGHTS, base: 1, step: 0 }), ['b', 'a'], 'weights apply');
+});
+
+test('chooseKeepers leaves out stationary, uncracked, offline and unmeasured servers', () => {
+    const servers = byName(
+        keeperRecord('ok', 16, 1),
+        keeperRecord('still', 512, 1, { isStationary: true }),
+        keeperRecord('locked', 512, 1, { status: 'failed' }),
+        keeperRecord('gone', 512, 1, { online: false }),
+        keeperRecord('unmeasured', undefined, 1),
+    );
+
+    assert.deepEqual(chooseKeepers(servers, [], 5, WEIGHTS), ['ok']);
+});
+
+test('chooseKeepers keeps a linked server against a challenger inside the margin, and swaps outside it', () => {
+    // The incumbent scores 64 × 0.15 = 9.6; the bar is 9.6 × 1.25 = 12.
+    const incumbent = keeperRecord('inc', 64, 1);
+
+    assert.deepEqual(chooseKeepers(byName(incumbent, keeperRecord('near', 78, 1)), ['inc'], 1, WEIGHTS), ['inc']);
+    assert.deepEqual(chooseKeepers(byName(incumbent, keeperRecord('far', 82, 1)), ['inc'], 1, WEIGHTS), ['far']);
+    assert.deepEqual(chooseKeepers(byName(incumbent, keeperRecord('near', 78, 1)), [], 1, WEIGHTS), ['near']);
+});
+
+test('chooseKeepers keeps an unknown linked server until another scores, never a stationary one', () => {
+    assert.deepEqual(chooseKeepers({}, ['mystery'], 1, WEIGHTS), ['mystery']);
+    assert.deepEqual(chooseKeepers(byName(keeperRecord('a', 16, 1)), ['mystery'], 1, WEIGHTS), ['a']);
+    assert.deepEqual(
+        chooseKeepers(byName(keeperRecord('still', 512, 1, { isStationary: true })), ['still'], 1, WEIGHTS),
+        [],
+    );
+});
+
+/**
+ * home, darkweb's copy, then home twice: once to collect what darkweb's
+ * copy found, once to publish the keepers chosen from it.
+ */
+async function crawlToKeepers(fake, args = []) {
+    await run(fake, crawler, 'home', args);
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+    await run(fake, crawler, 'home', args);
+    await run(fake, crawler, 'home', args);
+}
+
+/** Every exec of the linker on `host`, as [args, started]. */
+function stasisExecs(fake, host) {
+    return fake.world.execs
+        .filter((e) => e.file === STASIS_SCRIPT && e.host === host)
+        .map((e) => [e.args, e.pid !== 0]);
+}
+
+test('a keeper copy stops its phishers to fit the linker, and the link reaches the details file', async () => {
+    const fake = darkwebWith({ 'big-1': { maxRam: 64 } });
+
+    await run(fake, crawler, 'home');
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+
+    const bigArgs = copyArgs(fake, 'big-1');
+
+    // Home has published no keeper yet, so big-1 phishes with all it has.
+    await run(fake, crawler, 'big-1', bigArgs);
+    assert.deepEqual(stasisExecs(fake, 'big-1'), []);
+    assert.deepEqual(processesOn(fake, 'big-1'), [
+        [PHISH_SCRIPT, Math.floor((64 - RAM[CRAWLER_SCRIPT]) / RAM[PHISH_SCRIPT])],
+    ]);
+
+    await run(fake, crawler, 'home');
+    await run(fake, crawler, 'home');
+    await run(fake, crawler, 'big-1', bigArgs);
+
+    assert.deepEqual(stasisExecs(fake, 'big-1'), [[['--report-port', '20'], true]]);
+    assert.ok(fake.world.kills.length > 0, 'the phishers stopped to make room');
+    assert.deepEqual(processesOn(fake, 'big-1'), [
+        [STASIS_SCRIPT, 1],
+        [PHISH_SCRIPT, Math.floor((64 - RAM[CRAWLER_SCRIPT] - RAM[STASIS_SCRIPT]) / RAM[PHISH_SCRIPT])],
+    ]);
+
+    // A second loop while it runs starts no second one.
+    await run(fake, crawler, 'big-1', bigArgs);
+    assert.equal(stasisExecs(fake, 'big-1').length, 1);
+
+    await run(fake, stasis, 'big-1', ['--report-port', '20']);
+    assert.deepEqual([...fake.world.linked], ['big-1']);
+
+    await run(fake, crawler, 'home');
+
+    const details = JSON.parse(fake.world.files.home[DETAILS_FILE]);
+    const log = fake.world.files.home[EVENT_LOG_FILE];
+
+    assert.equal(details.servers['big-1'].stasis, true);
+    assert.ok(log.includes('home stasis link keepers: big-1'), log);
+    assert.ok(log.includes(`stopped phishing so ${STASIS_SCRIPT} fits to link big-1`), log);
+
+    // Linked now, it starts no linker again.
+    await run(fake, crawler, 'big-1', bigArgs);
+    assert.equal(stasisExecs(fake, 'big-1').length, 1);
+});
+
+test('a keeper too small for the linker beside the crawler starts nothing and keeps phishing', async () => {
+    const fake = darkwebWith({ 'small-1': { maxRam: 16 } });
+
+    await crawlToKeepers(fake);
+    await run(fake, crawler, 'small-1', copyArgs(fake, 'small-1'));
+
+    assert.deepEqual(stasisExecs(fake, 'small-1'), []);
+    assert.equal(fake.world.kills.length, 0);
+    assert.deepEqual(processesOn(fake, 'small-1'), [
+        [PHISH_SCRIPT, Math.floor((16 - RAM[CRAWLER_SCRIPT]) / RAM[PHISH_SCRIPT])],
+    ]);
+});
+
+test('a linked server that is no longer a keeper unlinks itself, and home records it', async () => {
+    const fake = darkwebWith({ 'old-1': { maxRam: 32 }, 'big-1': { maxRam: 128 } }, DARKWEB_RAM, {
+        linked: ['old-1'],
+    });
+
+    await crawlToKeepers(fake);
+
+    let details = JSON.parse(fake.world.files.home[DETAILS_FILE]);
+
+    assert.equal(details.servers['old-1'].stasis, true, 'home records the link it found');
+
+    await run(fake, crawler, 'old-1', copyArgs(fake, 'old-1'));
+    assert.deepEqual(stasisExecs(fake, 'old-1'), [[['--report-port', '20', '--unlink'], true]]);
+
+    await run(fake, stasis, 'old-1', ['--report-port', '20', '--unlink']);
+    assert.deepEqual([...fake.world.linked], []);
+    assert.ok(fake.world.calls.some(([name, host, link]) => name === 'setStasisLink' && host === 'old-1' && !link));
+
+    await run(fake, crawler, 'home');
+    details = JSON.parse(fake.world.files.home[DETAILS_FILE]);
+    assert.equal(details.servers['old-1'].stasis, false);
+
+    await run(fake, crawler, 'big-1', copyArgs(fake, 'big-1'));
+    assert.deepEqual(stasisExecs(fake, 'big-1'), [[['--report-port', '20'], true]]);
+});
+
+test('a copy does nothing about stasis while the keeper port is empty, even when linked', async () => {
+    const fake = darkwebWith({ 'big-1': { maxRam: 64, rooted: true } }, DARKWEB_RAM, { linked: ['big-1'] });
+
+    fake.world.files['big-1'] = Object.fromEntries(CRAWLER_FILES.map((file) => [file, `// ${file}`]));
+    await run(fake, crawler, 'big-1', ['--self-password', '', '--crawler-version', CRAWLER_VERSION]);
+
+    assert.deepEqual(stasisExecs(fake, 'big-1'), []);
+    assert.equal(fake.world.ports.get(21)?.length ?? 0, 0);
+});
+
+test('with --no-stasis-link home publishes no keepers and no copy starts the linker', async () => {
+    const fake = darkwebWith({ 'big-1': { maxRam: 64 } });
+    // Left by an earlier run that had stasis links on.
+    const stale = JSON.stringify({ at: 0, keepers: ['big-1'] });
+
+    fake.world.ports.set(21, [stale]);
+    await crawlToKeepers(fake, ['--no-stasis-link']);
+    await run(fake, crawler, 'big-1', copyArgs(fake, 'big-1'));
+
+    assert.ok(copyArgs(fake, 'big-1').includes('--no-stasis-link'));
+    assert.deepEqual(fake.world.ports.get(21), [stale], 'home published nothing');
+    assert.equal(fake.world.execs.filter((e) => e.file === STASIS_SCRIPT).length, 0);
+    assert.equal(fake.world.calls.filter(([name]) => name === 'setStasisLink').length, 0);
+});
+
+test('childArgs passes the stasis flags on to a copy', () => {
+    assert.deepEqual(
+        crawler.childArgs(['--no-stasis-link', '--keeper-port', 22, '--keeper-margin', 2, '--self-password', 'x'], 'y'),
+        [
+            '--no-stasis-link',
+            '--keeper-port',
+            22,
+            '--keeper-margin',
+            2,
+            '--self-password',
+            'y',
+            '--crawler-version',
+            CRAWLER_VERSION,
+        ],
     );
 });
