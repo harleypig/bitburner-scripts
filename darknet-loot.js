@@ -39,16 +39,19 @@ export async function main(ns) {
     const host = ns.getHostname();
     const messages = openCaches(ns, host);
 
+    for (const message of messages) ns.print(message);
+
     if (options['storm-seed'] && ns.fileExists(STORM_SEED, host)) {
         ns.dnet.unleashStormSeed();
         messages.push(`${STORM_SEED}: unleashed`);
     }
 
-    if (messages.length === 0) return;
+    if (messages.length === 0) return ns.print('No .cache files to open.');
 
     sendReport(ns, Number(options['report-port']), {
         from: host,
         at: Date.now(),
         loot: { [host]: { caches: messages.length, messages } },
+        events: messages.map((message) => ({ at: Date.now(), server: host, message: `opened ${message}` })),
     });
 }

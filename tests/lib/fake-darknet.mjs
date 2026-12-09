@@ -6,7 +6,9 @@
 // an offline server answers getServerDetails with isOnline false, and an
 // empty port reads as 'NULL PORT DATA'. Blocked RAM counts as used RAM
 // (src/DarkNet/effects/ramblock.ts), and exec refuses a script whose RAM
-// does not fit, as the game does.
+// does not fit, as the game does. getScriptRam answers 0 for a script that
+// is not on the server, and exec throws on a thread count that is not a
+// positive whole number, as the game does.
 
 /**
  * @typedef {object} FakeDarknetServer
@@ -118,6 +120,8 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
             getScriptName: () => script,
             flags: (schema) => parseFlags(schema, args),
             disableLog: () => {},
+            enableLog: () => {},
+            getScriptLogs: () => [...printed],
             print: (message) => printed.push(message),
             tprint: (message) => printed.push(message),
             toast: () => {},
@@ -134,7 +138,7 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
             ps: (target) => world.processes.filter((p) => p.host === target),
             getServerMaxRam: (target) => server(target)?.maxRam ?? 0,
             getServerUsedRam: (target) => usedRam(target),
-            getScriptRam: (file) => scriptRam(file),
+            getScriptRam: (file, target = host) => (world.files[target]?.[file] === undefined ? 0 : scriptRam(file)),
             sleep: async () => {
                 sleeps++;
                 if (sleeps >= loops) throw stop;
@@ -152,16 +156,17 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
             },
             exec: (file, target, options, ...execArgs) => {
                 const threads = typeof options === 'number' ? options : (options?.threads ?? 1);
+                if (!Number.isInteger(threads) || threads < 1)
+                    throw new TypeError(`exec: RunOptions.threads must be a positive integer, was ${threads}`);
                 const record = { from: host, file, host: target, threads, args: execArgs, pid: 0 };
                 world.execs.push(record);
                 if (target !== host && (!hasSession(target) || !connected(target))) return 0;
-                if (world.files[target][file] === undefined && target !== host) return 0;
+                if (world.files[target][file] === undefined) return 0;
                 const duplicate = world.processes.some(
                     (p) => p.host === target && p.filename === file && p.args.join() === execArgs.join(),
                 );
                 if (options?.preventDuplicates && duplicate) return 0;
-                if (!(threads >= 1) || scriptRam(file) * threads > (server(target)?.maxRam ?? 0) - usedRam(target))
-                    return 0;
+                if (scriptRam(file) * threads > (server(target)?.maxRam ?? 0) - usedRam(target)) return 0;
                 record.pid = world.nextPid++;
                 world.processes.push({ host: target, filename: file, args: execArgs, pid: record.pid, threads });
                 return record.pid;

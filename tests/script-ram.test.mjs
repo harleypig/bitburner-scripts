@@ -15,7 +15,7 @@ import { repoDir } from './lib/game-source.mjs';
 // smallest darknet server has 16 GB and up to 1 GB of it blocked
 // (src/DarkNet/effects/ramblock.ts getRamBlock).
 const RAM_BUDGET = {
-    'darknet-crawler.js': 6.1,
+    'darknet-crawler.js': 6,
     'darknet-loot.js': 4.05,
     'darknet-free-ram.js': 2.6,
     'darknet-phish.js': 3.6,
