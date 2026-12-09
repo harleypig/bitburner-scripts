@@ -4,11 +4,13 @@
 // one PID, scp and exec onto a darknet server need a session, darkweb always
 // counts as authenticated, failed attempts are logged as JSON for heartbleed,
 // an offline server answers getServerDetails with isOnline false, and an
-// empty port reads as 'NULL PORT DATA'. Blocked RAM counts as used RAM
-// (src/DarkNet/effects/ramblock.ts), and exec refuses a script whose RAM
-// does not fit, as the game does. getScriptRam answers 0 for a script that
-// is not on the server, and exec throws on a thread count that is not a
-// positive whole number, as the game does.
+// empty port reads as 'NULL PORT DATA'. Ports are global and numbered. A
+// stasis link is set only on the server the script runs on, and linking
+// fails at the limit (src/DarkNet/effects/effects.ts). Blocked RAM counts
+// as used RAM (src/DarkNet/effects/ramblock.ts), and exec refuses a script
+// whose RAM does not fit, as the game does. getScriptRam answers 0 for a
+// script that is not on the server, and exec throws on a thread count that
+// is not a positive whole number, as the game does.
 
 /**
  * @typedef {object} FakeDarknetServer
@@ -63,8 +65,10 @@ function parseFlags(schema, args) {
  * @param {Record<string, Record<string, string>>} [opts.files] text files per host
  * @param {string[]} [opts.homePrograms]
  * @param {Record<string, number>} [opts.ram] GB per thread of each script; others cost DEFAULT_SCRIPT_RAM
+ * @param {number} [opts.stasisLimit] getStasisLinkLimit; 1 or more in game
+ * @param {string[]} [opts.linked] servers that start with a stasis link
  */
-export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} } = {}) {
+export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {}, stasisLimit = 1, linked = [] } = {}) {
     const world = {
         servers: { home: { links: ['darkweb'], maxRam: 64, programs: homePrograms }, ...servers },
         files: { home: {}, ...files },
@@ -76,7 +80,9 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
         scps: [],
         attempts: [],
         calls: [],
-        port: [],
+        ports: new Map(),
+        linked: new Set(linked),
+        stasisLimit,
         nextPid: 2,
     };
 
@@ -110,6 +116,10 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
         let sleeps = 0;
 
         const hasSession = (target) => target === 'darkweb' || world.sessions.has(`${pid}:${target}`);
+        const queue = (port) => {
+            if (!world.ports.has(port)) world.ports.set(port, []);
+            return world.ports.get(port);
+        };
         const connected = (target) => target === host || (server(host).links ?? []).includes(target);
 
         const ns = {
@@ -180,11 +190,15 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
                 return world.processes.length < before;
             },
             port: {
-                write: (_port, data) => {
-                    world.port.push(data);
+                write: (port, data) => {
+                    queue(port).push(data);
                     return null;
                 },
-                read: () => (world.port.length > 0 ? world.port.shift() : 'NULL PORT DATA'),
+                read: (port) => (queue(port).length > 0 ? queue(port).shift() : 'NULL PORT DATA'),
+                peek: (port) => (queue(port).length > 0 ? queue(port)[0] : 'NULL PORT DATA'),
+                clear: (port) => {
+                    world.ports.set(port, []);
+                },
             },
             dnet: {
                 probe: () => [...(server(host).links ?? [])],
@@ -265,12 +279,16 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
                     world.calls.push(['phishingAttack', host]);
                     return { success: true, code: 200, message: 'Success' };
                 },
-                setStasisLink: async () => {
-                    world.calls.push(['setStasisLink', host]);
+                setStasisLink: async (shouldLink = true) => {
+                    world.calls.push(['setStasisLink', host, shouldLink]);
+                    if (shouldLink && world.linked.size >= world.stasisLimit)
+                        return { success: false, code: 453, message: 'Stasis Link Limit Reached' };
+                    if (shouldLink) world.linked.add(host);
+                    else world.linked.delete(host);
                     return { success: true, code: 200, message: 'Success' };
                 },
-                getStasisLinkLimit: () => 1,
-                getStasisLinkedServers: () => [],
+                getStasisLinkLimit: () => world.stasisLimit,
+                getStasisLinkedServers: () => [...world.linked],
                 induceServerMigration: async (target) => {
                     world.calls.push(['induceServerMigration', target]);
                     return { success: true, code: 200, message: 'Success', progress: 1 };
