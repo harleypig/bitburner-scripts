@@ -52,7 +52,7 @@ repos:
       # use in a checkout and again whenever the lockfile changes; the first
       # run on a machine also clones the game source, which needs network.
       - id: tests
-        name: tests (API conformance, contract solvers, type check)
+        name: tests (node --test in tests/)
         language: system
         entry: >-
           bash -c 'cd tests &&
