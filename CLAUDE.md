@@ -81,47 +81,7 @@ takes about a minute and needs network; later runs, in any worktree, take a
 couple of seconds. The tag is pinned in `tests/lib/game-source.mjs`. Change
 it there and in this file together when the targeted game version changes.
 
-## Pre-commit
-
-`.pre-commit-config.yaml` runs on every commit and only checks: file
-hygiene, a guard against committing to `main`, the linters below, and the
-tests above whenever a script or test file changes. Run `pre-commit install`
-once per clone. The linter hooks run from container images, so they need
-Docker.
-
-`.pre-commit-config-fix.yaml` holds the hooks that modify files (whitespace
-fixes, Biome formatting and safe lint fixes, markdownlint and spelling
-fixes). It only ever touches our own files, never upstream's. It is never
-installed; run it by hand:
-
-```bash
-pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
-```
-
-### Linters
-
-**Biome** lints and formats JavaScript and JSON, configured in `biome.json`
-in two tiers:
-
-- **Upstream scripts (`*.js`)** are never formatted, so pulls from upstream
-  stay clean. They are linted with the recommended rules, minus the style
-  rules upstream's code does not follow. Rules that point at likely bugs
-  (undeclared variables, unreachable code, use before declaration and
-  similar) are warnings: shown on every commit that touches the file, never
-  blocking. Any other recommended rule is an error.
-- **Our own files (`*.mjs`, JSON)** get the full recommended rules and the
-  formatter: 4-space indent, single quotes, 120 columns.
-
-**markdownlint** checks Markdown, configured in `.markdownlint.json`.
-`README.md` is upstream's and is excluded.
-
-**typos** spell-checks our own files. Upstream's scripts and README are
-excluded; their misspellings are left as upstream wrote them.
-
-No secret scanner is used, by decision: this repository is only for the
-game.
-
-Four things are tested, the first three against the game's own source:
+What the tests check, most of it against the game's own source:
 
 - **API conformance** (`api-conformance.test.mjs`): every `ns.*` reference
   in every script exists and is not deprecated in
@@ -147,9 +107,77 @@ Four things are tested, the first three against the game's own source:
   Each test covers a fixed bug or a behaviour that has broken before, such
   as which arguments a script reads, how many times it retries, or what it
   prints and toasts.
+- **Darknet solvers** (`darknet-solvers.test.mjs`): each password solver in
+  `lib/darknet-solvers.js` must crack servers made by the game's own
+  generators, judged by the game's password checker, within the crawler's
+  default attempt limit. Every darknet model except the Labyrinth must have
+  a solver, and the copied dictionaries must match the game's. Generators
+  are random, so each model is tried across a range of difficulties.
+- **Script RAM** (`script-ram.test.mjs`): the game's own RAM calculator
+  measures each darknet script, and the test fails when one costs more than
+  its budget in the test; raising a budget is a decision. The calculator
+  charges by name, so the test also fails when an identifier that is not an
+  `ns` call matches an `ns` function: rename it.
+- **Fix-config scope** (`fix-config-scope.test.mjs`): every script is sorted
+  into ours or upstream's by `biome.json`'s upstream override, and the test
+  fails when one of ours is missing from the fix config's `files` pattern
+  (its formatting would go unfixed and fail the commit), or when an upstream
+  script matches it (the fix config would rewrite it).
 
 Not tested: anything that needs a running game. That covers what an API
-call returns, script orchestration, timing and RAM use. A passing run does
-not show that a script works in the game.
+call returns, script orchestration, timing, and RAM use other than the
+darknet scripts' static cost. A passing run does not show that a script
+works in the game.
+
+## Pre-commit
+
+`.pre-commit-config.yaml` runs on every commit and only checks: file
+hygiene, a guard against committing to `main`, the linters below, and the
+tests above whenever a script or test file changes. Run `pre-commit install`
+once per clone. The linter hooks run from container images, so they need
+Docker.
+
+`.pre-commit-config-fix.yaml` holds the hooks that modify files (whitespace
+fixes, Biome formatting and safe lint fixes, markdownlint and spelling
+fixes). It only ever touches our own files, never upstream's: the tests,
+the config files, `CLAUDE.md` and our own scripts. It is never installed;
+run it by hand:
+
+```bash
+pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
+```
+
+### Linters
+
+**Biome** lints and formats JavaScript and JSON, configured in `biome.json`
+in two tiers:
+
+- **Upstream scripts** (every `*.js` file not named as ours) are never
+  formatted, so pulls from upstream stay clean. They are linted with the
+  recommended rules, minus the style rules upstream's code does not follow.
+  Rules that point at likely bugs (undeclared variables, unreachable code,
+  use before declaration and similar) are warnings: shown on every commit
+  that touches the file, never blocking. Any other recommended rule is an
+  error.
+- **Our own files** get the full recommended rules and the formatter:
+  4-space indent, single quotes, 120 columns. They are `*.mjs`, JSON, and
+  our own scripts, which `biome.json` names as negated entries in its
+  upstream override.
+
+A new script of our own goes in two places together: a negated entry in
+that override, and the top-level `files` pattern of
+`.pre-commit-config-fix.yaml`. `fix-config-scope.test.mjs` fails when the
+two disagree.
+
+**markdownlint** checks Markdown, configured in `.markdownlint.json`.
+`README.md` is upstream's and is excluded.
+
+**typos** spell-checks our own files except `.js` scripts, which it skips
+whether ours or upstream's. Upstream's README is excluded too; its
+misspellings, and those in upstream's scripts, are left as upstream wrote
+them.
+
+No secret scanner is used, by decision: this repository is only for the
+game.
 
 [game]: https://github.com/bitburner-official/bitburner-src
