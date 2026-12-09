@@ -71,7 +71,7 @@ Run them from `tests/` (written and run with Node 24):
 
 ```bash
 cd tests
-npm ci      # once; installs esbuild and the TypeScript compiler
+npm ci      # once; installs the test dependencies
 node --test
 ```
 
