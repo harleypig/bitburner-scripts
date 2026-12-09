@@ -443,6 +443,40 @@ test('the event log keeps only its newest lines, and can be turned off', async (
     assert.equal(silent.world.files.home[EVENT_LOG_FILE], undefined);
 });
 
+/** home, darkweb's copy, then the copy on seed-1, which holds a storm seed and no cache. */
+async function crawlToSeed(args) {
+    const fake = darkwebWith({ 'seed-1': { maxRam: 32, programs: ['STORM_SEED.exe'] } });
+
+    await run(fake, crawler, 'home', args);
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+    await run(fake, crawler, 'seed-1', copyArgs(fake, 'seed-1'));
+
+    return fake;
+}
+
+test('a storm seed alone on a server is unleashed by default, and the event reaches the log', async () => {
+    const fake = await crawlToSeed([]);
+    const lootExec = fake.world.execs.find((e) => e.host === 'seed-1' && e.file === LOOT_SCRIPT && e.pid !== 0);
+
+    assert.ok(lootExec, 'the looter was started for the seed');
+
+    await run(fake, loot, 'seed-1', lootExec.args);
+    await run(fake, crawler, 'home');
+
+    assert.deepEqual(
+        fake.world.calls.filter(([name]) => name === 'unleashStormSeed'),
+        [['unleashStormSeed', 'seed-1']],
+    );
+    assert.ok(fake.world.files.home[EVENT_LOG_FILE].includes('seed-1 unleashed the storm seed on seed-1'));
+});
+
+test('with --no-storm-seed a storm seed is left alone', async () => {
+    const fake = await crawlToSeed(['--no-storm-seed']);
+
+    assert.equal(fake.world.execs.filter((e) => e.host === 'seed-1' && e.file === LOOT_SCRIPT).length, 0);
+    assert.deepEqual(fake.world.servers['seed-1'].programs, ['STORM_SEED.exe']);
+});
+
 test('a fully blocked server is freed by its parent, which then spreads to it', async () => {
     const fake = darkwebWith({ 'full-1': { maxRam: 128, blockedRam: 128 } });
 
@@ -526,7 +560,7 @@ test('a server that is offline, or vanishes during an attempt, is recorded and t
     assert.equal(details.servers['memo-1'].status, 'cracked', 'servers after them were still crawled');
 });
 
-test('stasis links, migration, the storm seed and backdoors stay off unless their flag is set', async () => {
+test('stasis links, migration and backdoors stay off, and the storm seed on, unless their flag says otherwise', async () => {
     const quiet = darknet({ memoPrograms: ['STORM_SEED.exe'] });
 
     await crawlTwoHops(quiet);
@@ -537,15 +571,12 @@ test('stasis links, migration, the storm seed and backdoors stay off unless thei
 
     assert.equal(quietFiles.includes(STASIS_SCRIPT), false);
     assert.equal(quietFiles.includes(MIGRATE_SCRIPT), false);
-    assert.equal(quiet.world.execs.find((e) => e.file === LOOT_SCRIPT).args.includes('--storm-seed'), false);
-    assert.equal(
-        quiet.world.calls.some(([name]) => name === 'unleashStormSeed'),
-        false,
-    );
+    assert.equal(quiet.world.execs.find((e) => e.file === LOOT_SCRIPT).args.includes('--no-storm-seed'), false);
+    assert.ok(quiet.world.calls.some(([name]) => name === 'unleashStormSeed'));
 
     // Set, each one is seen to act, so the checks above can fail.
     const loud = darknet({ memoPrograms: ['STORM_SEED.exe'] });
-    const flags = ['--stasis-link', '--migrate', '--storm-seed', '--backdoor'];
+    const flags = ['--stasis-link', '--migrate', '--no-storm-seed', '--backdoor'];
     const home = await run(loud, crawler, 'home', flags);
 
     await run(loud, crawler, 'darkweb', copyArgs(loud, 'darkweb'));
@@ -557,8 +588,11 @@ test('stasis links, migration, the storm seed and backdoors stay off unless thei
 
     assert.ok(loud.world.execs.some((e) => e.file === STASIS_SCRIPT && e.host === 'memo-1'));
     assert.deepEqual(loud.world.execs.find((e) => e.file === MIGRATE_SCRIPT)?.args, ['deep-1']);
-    assert.ok(lootExec.args.includes('--storm-seed'));
-    assert.ok(loud.world.calls.some(([name]) => name === 'unleashStormSeed'));
+    assert.ok(lootExec.args.includes('--no-storm-seed'));
+    assert.equal(
+        loud.world.calls.some(([name]) => name === 'unleashStormSeed'),
+        false,
+    );
     assert.ok(home.printed.some((line) => line.includes('--backdoor is not acted on')));
 });
 

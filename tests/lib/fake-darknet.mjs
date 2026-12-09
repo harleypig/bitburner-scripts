@@ -129,10 +129,12 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
             write: (file, data, mode) => {
                 world.files[host][file] = mode === 'a' ? (world.files[host][file] ?? '') + data : data;
             },
-            ls: (target, substring) =>
-                [...Object.keys(world.files[target] ?? {}), ...(server(target).caches ?? [])].filter((file) =>
-                    file.includes(substring),
-                ),
+            ls: (target, substring = '') =>
+                [
+                    ...Object.keys(world.files[target] ?? {}),
+                    ...(server(target).caches ?? []),
+                    ...(server(target).programs ?? []),
+                ].filter((file) => file.includes(substring)),
             fileExists: (file, target) =>
                 world.files[target]?.[file] !== undefined || (server(target)?.programs ?? []).includes(file),
             ps: (target) => world.processes.filter((p) => p.host === target),
@@ -256,6 +258,7 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {} }
                 },
                 unleashStormSeed: () => {
                     world.calls.push(['unleashStormSeed', host]);
+                    server(host).programs = (server(host).programs ?? []).filter((p) => p !== 'STORM_SEED.exe');
                     return { success: true, code: 200, message: 'Success' };
                 },
                 phishingAttack: async () => {

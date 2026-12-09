@@ -30,6 +30,7 @@ import {
     readDetails,
     readTree,
     STASIS_SCRIPT,
+    STORM_SEED,
     sendReport,
     takeReports,
     writeDarknetFiles,
@@ -72,11 +73,14 @@ export const argsSchema = [
     // adds 3% to the chance an authentication times out (capped at 50%).
     // Not acted on yet; see the ICEBOX note in main.
     ['backdoor', false],
-    // Storm seed: unleashStormSeed uses up STORM_SEED.exe and starts a
-    // webstorm that deletes about 60% of the movable darknet servers, moves
-    // 60% of the rest and restarts every darknet server: every copy of this
-    // script is killed and every cracked password changes.
-    ['storm-seed', false],
+    // Storm seed: by default darknet-loot.js runs STORM_SEED.exe wherever
+    // one turns up. The webstorm touches only darknet servers: it deletes
+    // every frozen one, about 60% of the movable ones, moves about 60% of
+    // the rest and restarts every movable one, which kills its scripts and
+    // drops sessions but keeps its password. Stationary and stasis-linked
+    // servers are not movable. A seed appears only when a block is cleared,
+    // at most once per 30 minutes (src/DarkNet/effects/ramblock.ts).
+    ['no-storm-seed', false],
     ['no-event-log', false], // Send no events home, and on home write none to Temp/darknet-log.txt
     ['event-log-lines', 500], // On home: lines Temp/darknet-log.txt keeps, the newest
     ['self-password', ''], // Set by the copy that launched this one: the password of this server
@@ -578,7 +582,10 @@ export function tendSelf(ns, options, host, state, report) {
     const spare = () => ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
     const blockedRam = ns.dnet.getServerDetails(host).blockedRam;
     const blocked = !options['keep-blocked-ram'] && blockedRam > 0;
-    const caches = options['no-loot'] ? [] : ns.ls(host, '.cache');
+    // One ls lists caches and programs alike (src/NetscriptFunctions.ts ls).
+    const files = options['no-loot'] ? [] : ns.ls(host);
+    const caches = files.filter((file) => file.endsWith('.cache'));
+    const seed = !options['no-storm-seed'] && files.includes(STORM_SEED);
     const running = ns.ps(host);
     const looting = running.some((process) => process.filename === LOOT_SCRIPT);
 
@@ -587,11 +594,11 @@ export function tendSelf(ns, options, host, state, report) {
             `(blocked ${gb(blockedRam)}), spare ${gb(spare())}`,
     );
 
-    if (caches.length > 0 && !looting) {
+    if ((caches.length > 0 || seed) && !looting) {
         const lootRam = scriptRamHere(ns, state, LOOT_SCRIPT);
         const lootArgs = ['--report-port', port];
 
-        if (options['storm-seed']) lootArgs.push('--storm-seed');
+        if (options['no-storm-seed']) lootArgs.push('--no-storm-seed');
 
         if (lootRam > 0 && spare() < lootRam) {
             for (const process of running) if (process.filename === PHISH_SCRIPT) ns.kill(process.pid);
@@ -600,7 +607,7 @@ export function tendSelf(ns, options, host, state, report) {
         }
 
         if (lootRam > 0) launch(ns, state, LOOT_SCRIPT, host, 1, lootArgs);
-    } else if (caches.length > 0) ns.print(`  ${LOOT_SCRIPT} is opening ${caches.length} cache(s)`);
+    } else if (caches.length > 0 || seed) ns.print(`  ${LOOT_SCRIPT} is already running`);
     else ns.print('  nothing to loot');
 
     if (blocked && !running.some((process) => process.filename === FREE_RAM_SCRIPT && freerTarget(process) === host)) {
