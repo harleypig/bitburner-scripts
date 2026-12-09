@@ -34,8 +34,20 @@ export async function main(ns) {
     // leaves on a server.
     if (target === '') return ns.print('ERROR: Pass --target, the server to free.');
 
+    ns.print(`Freeing the blocked RAM on ${target}.`);
+
     // A call fails once nothing is left to free, or the target is gone.
-    while ((await ns.dnet.memoryReallocation(target)).success) reallocations++;
+    for (;;) {
+        const result = await ns.dnet.memoryReallocation(target);
+
+        if (!result.success) {
+            ns.print(`Stopped after ${reallocations} call(s): ${result.message}`);
+            break;
+        }
+
+        reallocations++;
+        ns.print(result.message);
+    }
 
     if (reallocations === 0) return;
 
@@ -43,5 +55,6 @@ export async function main(ns) {
         from: target,
         at: Date.now(),
         loot: { [target]: { reallocations } },
+        events: [{ at: Date.now(), server: target, message: `freer stopped after ${reallocations} call(s)` }],
     });
 }

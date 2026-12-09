@@ -11,14 +11,18 @@
 import { getConfiguration, log } from './helpers.js';
 import {
     AUTH_FAILURE,
+    appendEventLog,
     applyReport,
     CRAWLER_FILES,
     CRAWLER_SCRIPT,
+    CRAWLER_VERSION,
+    DARKNET_SCRIPTS,
     DETAILS_FILE,
     emptyDetails,
     emptyTree,
     FREE_RAM_SCRIPT,
     fieldsFromDetails,
+    HOME_VERSION_FILE,
     LOOT_SCRIPT,
     MIGRATE_SCRIPT,
     PHISH_SCRIPT,
@@ -73,7 +77,10 @@ export const argsSchema = [
     // 60% of the rest and restarts every darknet server: every copy of this
     // script is killed and every cracked password changes.
     ['storm-seed', false],
+    ['no-event-log', false], // Send no events home, and on home write none to Temp/darknet-log.txt
+    ['event-log-lines', 500], // On home: lines Temp/darknet-log.txt keeps, the newest
     ['self-password', ''], // Set by the copy that launched this one: the password of this server
+    ['crawler-version', 0], // Set by the copy that launched this one: its CRAWLER_VERSION; 0 is unversioned
 ];
 
 export function autocomplete(data) {
@@ -87,7 +94,7 @@ class GiveUp extends Error {}
 //----------------------------------------------------------------------------
 /**
  * The arguments for a copy: these, with this server's password swapped for
- * the target's.
+ * the target's and this version's number.
  * @param {(string | number | boolean)[]} args
  * @param {string} password
  */
@@ -95,11 +102,132 @@ export function childArgs(args, password) {
     const kept = [];
 
     for (let i = 0; i < args.length; i++) {
-        if (args[i] === '--self-password') i++;
+        if (args[i] === '--self-password' || args[i] === '--crawler-version') i++;
         else kept.push(args[i]);
     }
 
-    return [...kept, '--self-password', password];
+    return [...kept, '--self-password', password, '--crawler-version', CRAWLER_VERSION];
+}
+
+//----------------------------------------------------------------------------
+/** The CRAWLER_VERSION a running crawler was started with; 0 if none. */
+function versionOf(process) {
+    const at = process.args.indexOf('--crawler-version');
+
+    return at === -1 ? 0 : Number(process.args[at + 1]);
+}
+
+//----------------------------------------------------------------------------
+/** GB, as the game rounds it. */
+function gb(amount) {
+    return `${Math.round(amount * 100) / 100} GB`;
+}
+
+//----------------------------------------------------------------------------
+/**
+ * Prints a notable event and, unless --no-event-log, queues it for the
+ * event log on home. A message repeated under the same key is printed but
+ * not queued again, so a condition that holds every loop is logged once.
+ * @param {NS} ns
+ * @param {CrawlState} state
+ * @param {string} key what the message is about
+ * @param {string} message
+ */
+function event(ns, state, key, message) {
+    ns.print(message);
+
+    if (state.quiet || state.said.get(key) === message) return;
+
+    state.said.set(key, message);
+    state.events.push({ at: Date.now(), server: state.host, message });
+}
+
+//----------------------------------------------------------------------------
+/**
+ * exec, with what happened recorded as an event: what started and with how
+ * many threads, or why it did not. A script that does not fit says what it
+ * needs and has; any other failure gives the game's own reason, from this
+ * script's log, where it logged one.
+ * @param {NS} ns
+ * @param {CrawlState} state
+ * @param {string} file
+ * @param {string} target
+ * @param {number} threads
+ * @param {(string | number | boolean)[]} args
+ * @param {boolean} [preventDuplicates]
+ * @returns {number} the PID, 0 if it did not start
+ */
+function launch(ns, state, file, target, threads, args, preventDuplicates = true) {
+    const key = `start ${file} ${target} ${args.join(' ')}`;
+    const pid = ns.exec(file, target, { threads, preventDuplicates }, ...args);
+
+    if (pid !== 0) {
+        event(ns, state, key, `started ${file} on ${target}, ${threads} thread(s) ${args.join(' ')}`.trim());
+        return pid;
+    }
+
+    const needs = ns.getScriptRam(file, state.host) * threads;
+    const has = ns.getServerMaxRam(target) - ns.getServerUsedRam(target);
+    const gameSays = ns.getScriptLogs().at(-1) ?? '';
+    const reason =
+        needs > has + 0.001
+            ? `does not fit: needs ${gb(needs)}, has ${gb(has)}`
+            : gameSays.startsWith('exec:')
+              ? gameSays
+              : 'exec returned 0';
+
+    event(ns, state, key, `did not start ${file} on ${target} (${threads} thread(s)): ${reason}`);
+
+    return 0;
+}
+
+//----------------------------------------------------------------------------
+/**
+ * The RAM one thread of `file` costs here. The game answers 0 for a script
+ * that is not on the server, so a missing one is fetched, with the rest of
+ * the crawler files to keep the set from one version, before asking again.
+ * @param {NS} ns
+ * @param {CrawlState} state
+ * @param {string} file
+ * @returns {number} 0 if it is still missing
+ */
+function scriptRamHere(ns, state, file) {
+    const ram = ns.getScriptRam(file, state.host);
+
+    if (ram > 0) return ram;
+
+    // A script may always scp onto its own server; home's files are the
+    // current ones.
+    if (state.host !== 'home') ns.scp(CRAWLER_FILES, state.host, 'home');
+
+    const fetched = ns.getScriptRam(file, state.host);
+
+    event(
+        ns,
+        state,
+        `missing ${file}`,
+        fetched > 0
+            ? `${file} was missing here; copied the crawler files from home`
+            : `${file} is missing here and could not be copied from home; not running it`,
+    );
+
+    return fetched;
+}
+
+//----------------------------------------------------------------------------
+/**
+ * Threads of `file` that fit in `ram` GB: a whole number, 0 when none fit
+ * or the script is missing here.
+ * @param {NS} ns
+ * @param {CrawlState} state
+ * @param {string} file
+ * @param {number} ram
+ */
+function threadsFor(ns, state, file, ram) {
+    const perThread = scriptRamHere(ns, state, file);
+    const threads = perThread > 0 ? Math.floor(ram / perThread) : 0;
+
+    return Number.isFinite(threads) && threads > 0 ? threads : 0;
 }
 
 //----------------------------------------------------------------------------
@@ -227,19 +355,44 @@ async function gainSession(ns, options, target, details, known, fields, logsTake
 
 //----------------------------------------------------------------------------
 /**
- * Copies this script onto a server it has a session with and starts it,
- * unless a copy already runs there.
+ * Puts the current crawler on a server it has a session with. One already
+ * running this version or a newer one is left alone; an older or
+ * unversioned one is stopped with the server's other darknet scripts,
+ * which are as old, before the current files are copied on and started.
  * @param {NS} ns
+ * @param {CrawlState} state
  * @param {string} target
  * @param {string | undefined} password
  */
-function spread(ns, target, password) {
-    // From home, so every copy runs the latest scripts and passwords.
-    if (!ns.fileExists(CRAWLER_SCRIPT, target)) ns.scp(CRAWLER_FILES, target, 'home');
-
+function spread(ns, state, target, password) {
+    // From home, so every copy has the latest passwords.
     ns.scp(DETAILS_FILE, target, 'home');
 
-    return ns.exec(CRAWLER_SCRIPT, target, { preventDuplicates: true }, ...childArgs(ns.args, password ?? ''));
+    const running = ns.ps(target);
+    const crawlers = running.filter((process) => process.filename === CRAWLER_SCRIPT);
+    const newest = Math.max(-1, ...crawlers.map(versionOf));
+
+    if (newest >= CRAWLER_VERSION) {
+        ns.print(`  ${target}: crawler version ${newest} runs there; left alone`);
+        return;
+    }
+
+    if (crawlers.length > 0) {
+        for (const process of running) if (DARKNET_SCRIPTS.includes(process.filename)) ns.kill(process.pid);
+
+        event(
+            ns,
+            state,
+            `replace ${target}`,
+            `replaced crawler version ${newest} on ${target} with version ${CRAWLER_VERSION}`,
+        );
+    }
+
+    // From home, so every copy runs the latest scripts.
+    if (!ns.scp(CRAWLER_FILES, target, 'home'))
+        event(ns, state, `copy ${target}`, `could not copy the crawler files to ${target}`);
+
+    launch(ns, state, CRAWLER_SCRIPT, target, 1, childArgs(ns.args, password ?? ''));
 }
 
 //----------------------------------------------------------------------------
@@ -254,6 +407,8 @@ function spread(ns, target, password) {
 export async function crawlOnce(ns, options, host, state) {
     const now = Date.now();
     const neighbours = ns.dnet.probe();
+
+    ns.print(`${host}: neighbours ${neighbours.join(', ') || 'none'}`);
     const report = { from: host, at: now, neighbours, servers: {} };
     const known = knownPasswords(ns, state.cracked);
 
@@ -265,7 +420,10 @@ export async function crawlOnce(ns, options, host, state) {
 
         report.servers[target] = fields;
 
-        if (!details.isOnline) continue;
+        if (!details.isOnline) {
+            ns.print(`  ${target}: offline`);
+            continue;
+        }
 
         fields.maxRam = ns.getServerMaxRam(target);
 
@@ -273,6 +431,7 @@ export async function crawlOnce(ns, options, host, state) {
 
         if (!session.ok) {
             state.retryAt.set(target, now + Number(options['retry-delay']));
+            event(ns, state, `crack ${target}`, `could not crack ${target} (${details.modelId}): ${fields.status}`);
             continue;
         }
 
@@ -280,10 +439,15 @@ export async function crawlOnce(ns, options, host, state) {
 
         if (session.password !== undefined) {
             fields.password = session.password;
+
+            if (!state.cracked.has(target))
+                event(ns, state, `crack ${target}`, `cracked ${target} (${details.modelId})`);
+
             state.cracked.set(target, session.password);
         }
 
-        if (!options['no-spread']) spread(ns, target, session.password);
+        if (options['no-spread']) ns.print(`  ${target}: cracked; not spreading (--no-spread)`);
+        else spread(ns, state, target, session.password);
     }
 
     return report;
@@ -328,65 +492,70 @@ function freerTarget(process) {
  * first that needs it takes the whole share, the rest wait for it to exit.
  * @param {NS} ns
  * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
- * @param {string} host
+ * @param {CrawlState} state
  * @param {string} port
- * @param {boolean} phishing whether phishing may run this loop
+ * @param {string} why phishing may not run this loop, or '' if it may
  * @param {import('./lib/darknet.js').Report} report this loop's
  */
-function shareRam(ns, options, host, port, phishing, report) {
+function shareRam(ns, options, state, port, why, report) {
+    const host = state.host;
     const cap = Number(options['free-neighbour-share']);
     const reserve = Number(options['phish-reserve-ram']);
-    const freeRam = ns.getScriptRam(FREE_RAM_SCRIPT, host);
-    const phishRam = ns.getScriptRam(PHISH_SCRIPT, host);
+    const freeRam = scriptRamHere(ns, state, FREE_RAM_SCRIPT);
+    const phishRam = scriptRamHere(ns, state, PHISH_SCRIPT);
     const running = ns.ps(host);
     const phishers = running.filter((process) => process.filename === PHISH_SCRIPT);
     const freers = running.filter((process) => process.filename === FREE_RAM_SCRIPT && freerTarget(process) !== host);
-    const needy =
-        options['keep-blocked-ram'] || cap <= 0
-            ? []
-            : neighboursToFree(ns, host, report).filter((name) => !freers.some((p) => freerTarget(p) === name));
+    const candidates = options['keep-blocked-ram'] || cap <= 0 ? [] : neighboursToFree(ns, host, report);
+    const needy = candidates.filter((name) => !freers.some((p) => freerTarget(p) === name));
     const freerHeld = freers.reduce((sum, process) => sum + process.threads * freeRam, 0);
     const pool =
         ns.getServerMaxRam(host) -
         ns.getServerUsedRam(host) +
         phishers.reduce((sum, process) => sum + process.threads * phishRam, 0);
+    const phishing = why === '' && phishRam > 0;
     let threads = 0;
 
-    if (needy.length > 0) {
-        threads = Math.floor(Math.max(0, cap * (pool + freerHeld) - freerHeld) / freeRam);
+    for (const process of freers) ns.print(`  freeing ${freerTarget(process)}: ${process.threads} thread(s) running`);
+
+    if (needy.length > 0 && freeRam > 0) {
+        threads = threadsFor(ns, state, FREE_RAM_SCRIPT, Math.max(0, cap * (pool + freerHeld) - freerHeld));
 
         // Below a share of 1, phishing keeps room for one thread where the
         // pool holds that and a freer thread both.
-        if (phishing && cap < 1) threads = Math.min(threads, Math.floor((pool - reserve - phishRam) / freeRam));
+        if (phishing && cap < 1)
+            threads = Math.min(threads, threadsFor(ns, state, FREE_RAM_SCRIPT, pool - reserve - phishRam));
 
         // Where the pool cannot hold both, the freer wins: freed RAM goes on
         // earning on the neighbour, while a phishing thread earns only here.
         if (threads < 1 && freerHeld === 0 && pool >= freeRam) threads = 1;
+
+        if (threads < 1) ns.print(`  not freeing ${needy[0]}: no room (${gb(pool)} to share)`);
     }
 
     if (phishing) {
-        const phishThreads = Math.floor((pool - threads * freeRam - reserve) / phishRam);
+        const phishThreads = threadsFor(ns, state, PHISH_SCRIPT, pool - threads * freeRam - reserve);
+        const held = phishers.reduce((sum, process) => sum + process.threads, 0);
 
-        if (phishers.reduce((sum, process) => sum + process.threads, 0) > phishThreads)
+        if (held > phishThreads) {
             for (const process of phishers) ns.kill(process.pid);
+
+            event(ns, state, 'phish resize', `stopped ${held} phishing thread(s) to make room; restarting smaller`);
+        }
     }
 
-    if (threads > 0)
-        ns.exec(
-            FREE_RAM_SCRIPT,
-            host,
-            { threads, preventDuplicates: true },
-            '--target',
-            needy[0],
-            '--report-port',
-            port,
-        );
+    if (threads > 0) launch(ns, state, FREE_RAM_SCRIPT, host, threads, ['--target', needy[0], '--report-port', port]);
 
-    if (!phishing) return;
+    if (!phishing) {
+        ns.print(`  not phishing: ${why || `${PHISH_SCRIPT} is missing here`}`);
+        return;
+    }
 
-    const phishThreads = Math.floor((ns.getServerMaxRam(host) - ns.getServerUsedRam(host) - reserve) / phishRam);
+    const spare = ns.getServerMaxRam(host) - ns.getServerUsedRam(host) - reserve;
+    const phishThreads = threadsFor(ns, state, PHISH_SCRIPT, spare);
 
-    if (phishThreads > 0) ns.exec(PHISH_SCRIPT, host, phishThreads);
+    if (phishThreads > 0) launch(ns, state, PHISH_SCRIPT, host, phishThreads, [], false);
+    else ns.print(`  not adding phishing: needs ${gb(phishRam)} a thread, ${gb(spare)} spare`);
 }
 
 //----------------------------------------------------------------------------
@@ -407,41 +576,59 @@ function shareRam(ns, options, host, port, phishing, report) {
 export function tendSelf(ns, options, host, state, report) {
     const port = String(options['report-port']);
     const spare = () => ns.getServerMaxRam(host) - ns.getServerUsedRam(host);
-    const blocked = !options['keep-blocked-ram'] && ns.dnet.getServerDetails(host).blockedRam > 0;
-    const caches = !options['no-loot'] && ns.ls(host, '.cache').length > 0;
+    const blockedRam = ns.dnet.getServerDetails(host).blockedRam;
+    const blocked = !options['keep-blocked-ram'] && blockedRam > 0;
+    const caches = options['no-loot'] ? [] : ns.ls(host, '.cache');
     const running = ns.ps(host);
+    const looting = running.some((process) => process.filename === LOOT_SCRIPT);
 
-    if (caches && !running.some((process) => process.filename === LOOT_SCRIPT)) {
+    ns.print(
+        `${host}: RAM max ${gb(ns.getServerMaxRam(host))}, used ${gb(ns.getServerUsedRam(host))} ` +
+            `(blocked ${gb(blockedRam)}), spare ${gb(spare())}`,
+    );
+
+    if (caches.length > 0 && !looting) {
+        const lootRam = scriptRamHere(ns, state, LOOT_SCRIPT);
         const lootArgs = ['--report-port', port];
 
         if (options['storm-seed']) lootArgs.push('--storm-seed');
 
-        if (spare() < ns.getScriptRam(LOOT_SCRIPT, host))
+        if (lootRam > 0 && spare() < lootRam) {
             for (const process of running) if (process.filename === PHISH_SCRIPT) ns.kill(process.pid);
 
-        ns.exec(LOOT_SCRIPT, host, { preventDuplicates: true }, ...lootArgs);
-    }
+            event(ns, state, 'phish stop', `stopped phishing so ${LOOT_SCRIPT} fits for ${caches.length} cache(s)`);
+        }
 
-    if (blocked) {
-        const threads = Math.floor(spare() / ns.getScriptRam(FREE_RAM_SCRIPT, host));
-        const freeArgs = ['--target', host, '--report-port', port];
+        if (lootRam > 0) launch(ns, state, LOOT_SCRIPT, host, 1, lootArgs);
+    } else if (caches.length > 0) ns.print(`  ${LOOT_SCRIPT} is opening ${caches.length} cache(s)`);
+    else ns.print('  nothing to loot');
 
-        if (threads > 0) ns.exec(FREE_RAM_SCRIPT, host, { threads, preventDuplicates: true }, ...freeArgs);
+    if (blocked && !running.some((process) => process.filename === FREE_RAM_SCRIPT && freerTarget(process) === host)) {
+        const threads = threadsFor(ns, state, FREE_RAM_SCRIPT, spare());
+
+        if (threads > 0) launch(ns, state, FREE_RAM_SCRIPT, host, threads, ['--target', host, '--report-port', port]);
+        else ns.print(`  not freeing own ${gb(blockedRam)} block: no room (${gb(spare())} spare)`);
     }
 
     if (options['stasis-link'] && !state.stasisTried)
-        state.stasisTried = ns.exec(STASIS_SCRIPT, host, { preventDuplicates: true }, '--report-port', port) !== 0;
+        state.stasisTried = launch(ns, state, STASIS_SCRIPT, host, 1, ['--report-port', port]) !== 0;
 
     if (options.migrate) {
         const online = Object.entries(report.servers).filter(([, fields]) => fields.online);
         const done = online.every(([, fields]) => fields.status === 'cracked');
         const movable = online.find(([name, fields]) => !fields.isStationary && !state.migrating.has(name));
 
-        if (done && movable && ns.exec(MIGRATE_SCRIPT, host, { preventDuplicates: true }, movable[0]) !== 0)
+        if (done && movable && launch(ns, state, MIGRATE_SCRIPT, host, 1, [movable[0]]) !== 0)
             state.migrating.add(movable[0]);
     }
 
-    shareRam(ns, options, host, port, !options['no-phish'] && !caches && !blocked, report);
+    let why = '';
+
+    if (options['no-phish']) why = '--no-phish';
+    else if (caches.length > 0) why = `waiting on ${caches.length} cache(s) to be opened`;
+    else if (blocked) why = `waiting on the ${gb(blockedRam)} block to be freed`;
+
+    shareRam(ns, options, state, port, why, report);
 }
 
 //----------------------------------------------------------------------------
@@ -450,8 +637,9 @@ export function tendSelf(ns, options, host, state, report) {
  * fresh each time, so a cleanup.js run starts them over.
  * @param {NS} ns
  * @param {number} port
+ * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
  */
-export function collectReports(ns, port) {
+export function collectReports(ns, port, options) {
     const reports = takeReports(ns, port);
 
     if (reports.length === 0) return 0;
@@ -462,6 +650,13 @@ export function collectReports(ns, port) {
     for (const report of reports) applyReport(details, tree, report);
 
     writeDarknetFiles(ns, details, tree);
+
+    if (!options['no-event-log'])
+        appendEventLog(
+            ns,
+            reports.flatMap((report) => report.events ?? []),
+            Number(options['event-log-lines']),
+        );
 
     return reports.length;
 }
@@ -474,6 +669,10 @@ export function collectReports(ns, port) {
  * @property {Set<string>} logsTaken servers with no solver whose logs were captured
  * @property {boolean} stasisTried
  * @property {Set<string>} migrating
+ * @property {string} host the server this copy runs on
+ * @property {boolean} quiet --no-event-log
+ * @property {import('./lib/darknet.js').DarknetEvent[]} events queued for the next report
+ * @property {Map<string, string>} said the last event message queued under each key
  */
 
 //----------------------------------------------------------------------------
@@ -484,13 +683,34 @@ export async function main(ns) {
     if (!options) return;
 
     ns.disableLog('ALL');
+    // The game writes why an exec failed to this script's log.
+    ns.enableLog('exec');
 
     const host = ns.getHostname();
     const atHome = host === 'home';
     const port = Number(options['report-port']);
 
-    if (atHome && ns.ps('home').some((process) => process.filename === CRAWLER_SCRIPT && process.pid !== ns.pid))
-        return log(ns, `INFO: ${CRAWLER_SCRIPT} already runs on home, which is the one collector.`);
+    if (atHome) {
+        const others = ns.ps('home').filter((process) => process.filename === CRAWLER_SCRIPT && process.pid !== ns.pid);
+        const theirs = Number(ns.read(HOME_VERSION_FILE)) || 0;
+
+        if (others.length > 0 && theirs >= CRAWLER_VERSION)
+            return log(
+                ns,
+                `INFO: ${CRAWLER_SCRIPT} version ${theirs} already runs on home, which is the one collector.`,
+            );
+
+        // The one running is older, or from before versions were recorded.
+        for (const process of others) ns.kill(process.pid);
+
+        if (others.length > 0)
+            log(
+                ns,
+                `INFO: Replaced the older ${CRAWLER_SCRIPT} on home (version ${theirs}) with version ${CRAWLER_VERSION}.`,
+            );
+
+        ns.write(HOME_VERSION_FILE, String(CRAWLER_VERSION), 'w');
+    }
 
     // A session on its own server lets this copy start scripts here.
     if (!atHome) ns.dnet.connectToSession(host, String(options['self-password']));
@@ -512,23 +732,31 @@ export async function main(ns) {
         logsTaken: new Set(),
         stasisTried: false,
         migrating: new Set(),
+        host,
+        quiet: Boolean(options['no-event-log']),
+        events: [],
+        said: new Map(),
     };
 
     while (true) {
         const report = await crawlOnce(ns, options, host, state);
 
-        sendReport(ns, port, report);
-
         if (!atHome) {
             tendSelf(ns, options, host, state, report);
+            report.events = state.events.splice(0);
+            sendReport(ns, port, report);
             await ns.sleep(Number(options.interval));
             continue;
         }
 
+        sendReport(ns, port, report);
+
+        if (!state.quiet) appendEventLog(ns, state.events.splice(0), Number(options['event-log-lines']));
+
         const step = Math.max(Number(options['collect-interval']), 1);
 
         for (let waited = 0; waited < Number(options.interval); waited += step) {
-            collectReports(ns, port);
+            collectReports(ns, port, options);
             await ns.sleep(step);
         }
     }

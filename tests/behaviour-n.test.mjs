@@ -19,8 +19,11 @@ const minder = await import(join(repoDir, 'minder.js'));
 const {
     CRAWLER_FILES,
     CRAWLER_SCRIPT,
+    CRAWLER_VERSION,
     DETAILS_FILE,
+    EVENT_LOG_FILE,
     FREE_RAM_SCRIPT,
+    HOME_VERSION_FILE,
     LOOT_SCRIPT,
     MIGRATE_SCRIPT,
     PHISH_SCRIPT,
@@ -168,7 +171,7 @@ test('a solvable server is cracked, recorded with its password, spread to and lo
 
     assert.equal(details.servers['memo-1'].password, '4821');
     assert.equal(details.servers['memo-1'].status, 'cracked');
-    assert.deepEqual(copyArgs(fake, 'memo-1'), ['--self-password', '4821']);
+    assert.deepEqual(copyArgs(fake, 'memo-1'), ['--self-password', '4821', '--crawler-version', CRAWLER_VERSION]);
     assert.ok(
         fake.world.scps.some(
             (s) => s.destination === 'memo-1' && s.source === 'home' && s.files.includes(CRAWLER_FILES[0]),
@@ -345,6 +348,101 @@ test('a blocked neighbour that turns up later takes its share from the phishers,
     assert.equal(phishTotal(), Math.floor(pool / RAM[PHISH_SCRIPT]));
 });
 
+/** A process started outside the fake's exec, as an older build left it. */
+function plant(fake, host, filename, args = [], threads = 1) {
+    const pid = fake.world.nextPid++;
+
+    fake.world.processes.push({ host, filename, args, pid, threads, live: true });
+
+    return pid;
+}
+
+test('a neighbour running an older crawler and phisher gets the current ones and files', async () => {
+    const fake = darkwebWith({});
+
+    fake.world.files.darkweb = { [CRAWLER_SCRIPT]: '// first build', [PHISH_SCRIPT]: '// first build' };
+
+    const oldCrawler = plant(fake, 'darkweb', CRAWLER_SCRIPT, ['--self-password', '']);
+    const oldPhisher = plant(fake, 'darkweb', PHISH_SCRIPT, [], 2);
+
+    await run(fake, crawler, 'home');
+
+    assert.deepEqual(
+        fake.world.kills.map((k) => k.pid),
+        [oldCrawler, oldPhisher],
+    );
+    assert.deepEqual(
+        fake.world.processes.filter((p) => p.host === 'darkweb').map((p) => [p.filename, p.args]),
+        [[CRAWLER_SCRIPT, ['--self-password', '', '--crawler-version', CRAWLER_VERSION]]],
+    );
+
+    for (const file of CRAWLER_FILES) assert.equal(fake.world.files.darkweb[file], `// ${file}`, file);
+});
+
+test('a neighbour already on the current version is left running', async () => {
+    const fake = darkwebWith({});
+
+    plant(fake, 'darkweb', CRAWLER_SCRIPT, ['--self-password', '', '--crawler-version', CRAWLER_VERSION]);
+
+    await run(fake, crawler, 'home', [], 2);
+
+    assert.equal(fake.world.kills.length, 0);
+    assert.equal(fake.world.execs.filter((e) => e.file === CRAWLER_SCRIPT).length, 0);
+});
+
+test('a copy missing the freer fetches the crawler files from home and frees its block', async () => {
+    const fake = darkwebWith({ 'blk-1': { maxRam: 32, blockedRam: 4, rooted: true } });
+
+    fake.world.files['blk-1'] = Object.fromEntries(
+        CRAWLER_FILES.filter((file) => file !== FREE_RAM_SCRIPT).map((file) => [file, '// first build']),
+    );
+
+    await run(fake, crawler, 'blk-1', ['--self-password', '', '--crawler-version', CRAWLER_VERSION]);
+
+    assert.equal(fake.world.files['blk-1'][FREE_RAM_SCRIPT], `// ${FREE_RAM_SCRIPT}`);
+    assert.ok(
+        fake.world.execs.some(
+            (e) => e.host === 'blk-1' && e.file === FREE_RAM_SCRIPT && e.args[1] === 'blk-1' && e.pid !== 0,
+        ),
+    );
+});
+
+/** GB as the crawler writes it. */
+const gbText = (amount) => `${Math.round(amount * 100) / 100} GB`;
+
+test('a script that does not fit is logged home with what it needs and has', async () => {
+    const fake = darkwebWith({ 'small-1': { maxRam: 16, usedRam: 12 } });
+
+    await run(fake, crawler, 'home');
+    await run(fake, crawler, 'darkweb', copyArgs(fake, 'darkweb'));
+    await run(fake, crawler, 'home');
+
+    const lines = fake.world.files.home[EVENT_LOG_FILE].trim().split('\n');
+    const line = lines.find((l) => l.includes(`did not start ${CRAWLER_SCRIPT} on small-1`));
+
+    assert.ok(line, lines.join('\n'));
+    assert.match(line, /^\d{4}-\d\d-\d\dT\S+ darkweb /);
+    assert.ok(line.includes(`needs ${gbText(RAM[CRAWLER_SCRIPT])}, has ${gbText(4)}`), line);
+});
+
+test('the event log keeps only its newest lines, and can be turned off', async () => {
+    const fake = darkwebWith({});
+    const old = Array.from({ length: 10 }, (_, i) => `2026-01-01T00:00:0${i}.000Z home old event ${i}`);
+
+    fake.world.files.home[EVENT_LOG_FILE] = `${old.join('\n')}\n`;
+    await run(fake, crawler, 'home', ['--event-log-lines', 3]);
+
+    const lines = fake.world.files.home[EVENT_LOG_FILE].trim().split('\n');
+
+    assert.equal(lines.length, 3);
+    assert.ok(lines.at(-1).includes(`started ${CRAWLER_SCRIPT} on darkweb`), lines.at(-1));
+
+    const silent = darkwebWith({});
+
+    await run(silent, crawler, 'home', ['--no-event-log']);
+    assert.equal(silent.world.files.home[EVENT_LOG_FILE], undefined);
+});
+
 test('a fully blocked server is freed by its parent, which then spreads to it', async () => {
     const fake = darkwebWith({ 'full-1': { maxRam: 128, blockedRam: 128 } });
 
@@ -467,6 +565,9 @@ test('stasis links, migration, the storm seed and backdoors stay off unless thei
 test('a second crawler on home exits rather than become a second writer', async () => {
     const fake = darknet();
     const first = fake.nsFor('home', [], { loops: 1 });
+
+    fake.world.files.home[HOME_VERSION_FILE] = String(CRAWLER_VERSION);
+
     const second = await run(fake, crawler, 'home');
 
     assert.ok(second.printed.some((line) => line.includes('already runs on home')));
@@ -474,14 +575,24 @@ test('a second crawler on home exits rather than become a second writer', async 
     assert.ok(first.pid < second.pid);
 });
 
+test('a crawler on home replaces an older one there', async () => {
+    const fake = darknet();
+    const first = fake.nsFor('home', [], { loops: 1 });
+
+    fake.world.files.home[HOME_VERSION_FILE] = String(CRAWLER_VERSION - 1);
+
+    const second = await run(fake, crawler, 'home');
+
+    assert.ok(second.printed.some((line) => line.includes('Replaced the older')));
+    assert.ok(fake.world.kills.some((k) => k.pid === first.pid));
+    assert.equal(fake.world.files.home[HOME_VERSION_FILE], String(CRAWLER_VERSION));
+});
+
 test('childArgs passes a copy the same flags with its own server password', () => {
-    assert.deepEqual(crawler.childArgs(['--no-phish', '--self-password', 'old', '--interval', 9], 'new'), [
-        '--no-phish',
-        '--interval',
-        9,
-        '--self-password',
-        'new',
-    ]);
+    assert.deepEqual(
+        crawler.childArgs(['--no-phish', '--self-password', 'old', '--interval', 9, '--crawler-version', 1], 'new'),
+        ['--no-phish', '--interval', 9, '--self-password', 'new', '--crawler-version', CRAWLER_VERSION],
+    );
 });
 
 /**
