@@ -5,7 +5,12 @@
 # Limited to our own files by the top-level "files" below. Everything else
 # here comes from upstream and is never rewritten, not even its whitespace:
 # any such change makes later upstream pulls conflict.
-files: ^(tests/|CLAUDE\.md$|biome\.json$|\.markdownlint\.json$|\.pre-commit-config(-fix)?\.yaml$)
+#
+# The own-script half of the pattern (lib/, auto-backdoor.js, darknet-*.js,
+# minder.js, netmap.js, refresh-network.js) must match the negated entries in
+# biome.json's upstream override: those are the .js files Biome formats, and
+# the check config fails a commit on their formatting. Change both together.
+files: ^(tests/|CLAUDE\.md$|biome\.json$|\.markdownlint\.json$|\.pre-commit-config(-fix)?\.yaml$|lib/.*\.js$|auto-backdoor\.js$|darknet-[^/]*\.js$|minder\.js$|netmap\.js$|refresh-network\.js$)
 repos:
   - repo: https://github.com/pre-commit/pre-commit-hooks
     rev: 3e8a8703264a2f4a69428a0aa4dcb512790b2c8c # frozen: v6.0.0
