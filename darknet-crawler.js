@@ -18,6 +18,8 @@ import {
     CRAWLER_VERSION,
     chooseKeepers,
     DARKNET_SCRIPTS,
+    DEFAULT_KEEPER_PORT,
+    DEFAULT_REPORT_PORT,
     DETAILS_FILE,
     emptyDetails,
     emptyTree,
@@ -47,7 +49,7 @@ import { feedbackFor, solvers } from './lib/darknet-solvers.js';
 export const argsSchema = [
     ['interval', 5000], // Milliseconds between crawl loops
     ['collect-interval', 1000], // On home: milliseconds between reads of the report port while waiting
-    ['report-port', 20], // Port the copies report on; any free port number
+    ['report-port', DEFAULT_REPORT_PORT], // Port the copies report on; any free port number
     ['max-attempts', 1000], // Password attempts on one server before giving up on it for --retry-delay
     ['timeout-retries', 3], // Retries of one attempt that timed out from darknet instability
     ['heartbleed-logs', 8], // Log lines read back after a failed attempt to find its feedback
@@ -73,7 +75,7 @@ export const argsSchema = [
     // scoring highest by maxRam × (--keeper-base + --keeper-step × depth),
     // a linked one kept until a challenger beats it by --keeper-margin.
     ['no-stasis-link', false],
-    ['keeper-port', 21], // Port home publishes the keepers on; any free port number but --report-port
+    ['keeper-port', DEFAULT_KEEPER_PORT], // Port home publishes the keepers on; any free port number but --report-port
     ['keeper-base', 0.1], // Keeper score per GB at depth 0
     ['keeper-step', 0.05], // Keeper score per GB added by each level of depth
     ['keeper-margin', 1.25], // Times a linked server's score a challenger must beat to take its link

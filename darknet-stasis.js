@@ -5,11 +5,11 @@
 // (src/DarkNet/effects/effects.ts). The 12 GB of setStasisLink is held only
 // while it runs, up to 30 s.
 import { getConfiguration, log } from './helpers.js';
-import { sendReport } from './lib/darknet.js';
+import { DEFAULT_REPORT_PORT, sendReport } from './lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
-    ['report-port', 20], // The crawler's --report-port
+    ['report-port', DEFAULT_REPORT_PORT], // The crawler's --report-port
     ['unlink', false], // Take this server's stasis link off instead
 ];
 

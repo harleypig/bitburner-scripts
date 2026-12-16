@@ -4,11 +4,11 @@
 // a seed is there; it holds openCache's RAM only while it runs. Freeing
 // blocked RAM is darknet-free-ram.js's.
 import { getConfiguration } from './helpers.js';
-import { STORM_SEED, sendReport } from './lib/darknet.js';
+import { DEFAULT_REPORT_PORT, STORM_SEED, sendReport } from './lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
-    ['report-port', 20], // The crawler's --report-port
+    ['report-port', DEFAULT_REPORT_PORT], // The crawler's --report-port
     ['no-storm-seed', false], // Leave STORM_SEED.exe alone; see darknet-crawler.js --no-storm-seed
 ];
 

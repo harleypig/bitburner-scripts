@@ -4,12 +4,12 @@
 // more with more threads (src/DarkNet/effects/ramblock.ts). It holds only
 // memoryReallocation, so one thread fits beside the crawler.
 import { getConfiguration } from './helpers.js';
-import { sendReport } from './lib/darknet.js';
+import { DEFAULT_REPORT_PORT, sendReport } from './lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['target', ''], // The blocked server: this one, or a cracked one directly connected to it
-    ['report-port', 20], // The crawler's --report-port
+    ['report-port', DEFAULT_REPORT_PORT], // The crawler's --report-port
 ];
 
 export function autocomplete(data) {
