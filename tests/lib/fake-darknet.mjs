@@ -3,8 +3,10 @@
 // authenticate reach only directly connected servers, a session belongs to
 // one PID, scp and exec onto a darknet server need a session, darkweb always
 // counts as authenticated, failed attempts are logged as JSON for heartbleed,
-// an offline server answers getServerDetails with isOnline false, and an
-// empty port reads as 'NULL PORT DATA'. Ports are global and numbered. A
+// an offline server (one the darknet deleted) answers getServerDetails with
+// isOnline false, a hostname the game does not know makes it throw
+// (src/Netscript/NetscriptHelpers.tsx getServer), and an empty port reads
+// as 'NULL PORT DATA'. Ports are global and numbered. A
 // stasis link is set only on the server the script runs on, and linking
 // fails at the limit (src/DarkNet/effects/effects.ts). Blocked RAM counts
 // as used RAM (src/DarkNet/effects/ramblock.ts), and exec refuses a script
@@ -206,6 +208,7 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {}, 
                 probe: () => [...(server(host).links ?? [])],
                 getServerDetails: (target = host) => {
                     const s = server(target);
+                    if (s === undefined) throw new Error(`Invalid host: '${target}'`);
                     if (!darknetServer(target)) return { isOnline: false, modelId: '', passwordLength: -1 };
                     return {
                         isOnline: true,

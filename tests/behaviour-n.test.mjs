@@ -856,6 +856,29 @@ test('home never makes a keeper of a server the details file remembers but the g
     assert.deepEqual(JSON.parse(fake.world.ports.get(21).at(-1)).keepers, ['big-1']);
 });
 
+test('home forgets the records of servers the darknet deleted or an augment install replaced', async () => {
+    // off-1 was deleted: the game still knows its name and reports it
+    // offline. gone-1 is from before an augment install: the game has never
+    // heard of it.
+    const fake = fakeWithRam({
+        darkweb: { links: ['kept-1'], maxRam: DARKWEB_RAM, stationary: true },
+        'kept-1': { links: ['darkweb'], modelId: 'ZeroLogon', password: '' },
+        'off-1': { links: [], offline: true },
+    });
+    const record = (hostname) => ({ hostname, status: 'cracked', password: 'pw', online: true });
+    const servers = Object.fromEntries(['kept-1', 'off-1', 'gone-1'].map((name) => [name, record(name)]));
+
+    fake.world.files.home[DETAILS_FILE] = JSON.stringify({ version: 1, updatedAt: 0, servers });
+    await run(fake, crawler, 'home');
+
+    const details = JSON.parse(fake.world.files.home[DETAILS_FILE]);
+
+    assert.ok(!('off-1' in details.servers), 'the deleted server is forgotten');
+    assert.ok(!('gone-1' in details.servers), 'the server from before the install is forgotten');
+    assert.equal(details.servers['kept-1'].password, 'pw', 'a server that is still there keeps its record');
+    assert.ok(fake.world.files.home[EVENT_LOG_FILE].includes('no longer has: off-1, gone-1'));
+});
+
 test('a copy does nothing about stasis while the keeper port is empty, even when linked', async () => {
     const fake = darkwebWith({ 'big-1': { maxRam: 64, rooted: true } }, DARKWEB_RAM, { linked: ['big-1'] });
 

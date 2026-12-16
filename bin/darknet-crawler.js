@@ -41,6 +41,7 @@ import {
     appendEventLog,
     applyReport,
     chooseKeepers,
+    dropGone,
     emptyDetails,
     emptyTree,
     fieldsFromDetails,
@@ -648,6 +649,34 @@ function tendStasis(ns, options, state, port) {
 
 //----------------------------------------------------------------------------
 /**
+ * On home: drops from the details file the records of servers the game no
+ * longer has. getServerDetails reports a server the darknet deleted as
+ * offline, and throws on a hostname the game does not know at all, as
+ * every old one is after an augment install replaces the darknet.
+ * @param {NS} ns
+ * @param {CrawlState} state
+ */
+function forgetGone(ns, state) {
+    const details = readDetails(ns);
+
+    if (details === null) return;
+
+    const gone = dropGone(details, (hostname) => {
+        try {
+            return ns.dnet.getServerDetails(hostname).isOnline;
+        } catch {
+            return false;
+        }
+    });
+
+    if (gone.length === 0) return;
+
+    writeDarknetFiles(ns, details, readTree(ns) ?? emptyTree());
+    event(ns, state, 'gone', `forgot ${gone.length} server(s) the darknet no longer has: ${gone.join(', ')}`);
+}
+
+//----------------------------------------------------------------------------
+/**
  * On home: chooses the keepers from the details file and publishes them on
  * --keeper-port for the copies, and keeps each record's `stasis` true to
  * the game.
@@ -661,13 +690,8 @@ function keepStasis(ns, options, state) {
 
     if (syncStasis(details, linked)) writeDarknetFiles(ns, details, readTree(ns) ?? emptyTree());
 
-    // A record outlives its server when a webstorm deletes it or an augment
-    // install replaces the darknet. getServerDetails reports a missing
-    // server offline rather than throwing, and costs nothing more here.
-    const live = Object.fromEntries(
-        Object.entries(details.servers).filter(([hostname]) => ns.dnet.getServerDetails(hostname).isOnline),
-    );
-    const keepers = chooseKeepers(live, linked, ns.dnet.getStasisLinkLimit(), {
+    // forgetGone ran just before, so every record is of a server that exists.
+    const keepers = chooseKeepers(details.servers, linked, ns.dnet.getStasisLinkLimit(), {
         base: Number(options['keeper-base']),
         step: Number(options['keeper-step']),
         margin: Number(options['keeper-margin']),
@@ -869,6 +893,8 @@ export async function main(ns) {
         }
 
         sendReport(ns, port, report);
+
+        forgetGone(ns, state);
 
         if (!options['no-stasis-link']) keepStasis(ns, options, state);
 
