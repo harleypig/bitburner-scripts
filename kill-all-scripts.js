@@ -1,4 +1,5 @@
 import { scanAllServers } from './helpers.js'
+import { readDetails } from './lib/darknet.js'
 
 // the purpose of cascade kill is to kill all scripts running on any server in the game
 // but saving the host that you run it on for last (so that it doesn't kill itself prematurely)
@@ -6,6 +7,13 @@ import { scanAllServers } from './helpers.js'
 export async function main(ns) {
     var startingNode = ns.getHostname();
     const serverList = scanAllServers(ns);
+
+    // Darknet servers never show in a scan, so take the ones the darknet
+    // crawler has seen. One the darknet has since deleted no longer exists,
+    // and naming it would throw.
+    for (const server of Object.keys(readDetails(ns)?.servers ?? {}))
+        if (!serverList.includes(server) && ns.serverExists(server))
+            serverList.push(server);
 
     // Send the kill command to all servers
     for (const server of serverList) {

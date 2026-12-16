@@ -158,6 +158,8 @@ test('kill-all-scripts kills every busy server, cleans them, and kills its own l
         sleep: async () => {
             sleeps++;
         },
+        read: () => '',
+        serverExists: () => true,
     };
 
     await main(ns);
@@ -173,4 +175,56 @@ test('kill-all-scripts kills every busy server, cleans them, and kills its own l
         'idle:idle-2.js',
     ]);
     assert.equal(sleeps, 0);
+});
+
+test('kill-all-scripts also kills and cleans the darknet servers the crawler has seen', async () => {
+    const { main } = await script('kill-all-scripts.js');
+    const { DETAILS_FILE, DETAILS_VERSION } = await script('lib/darknet.js');
+    // A scan never returns a darknet server, darkweb included.
+    const network = { home: ['a'], a: ['home'] };
+    const darknet = ['darkweb', 'dn-busy', 'dn-idle'];
+    // Deleted by the darknet since the crawler saw it: the game throws on its name.
+    const gone = 'dn-gone';
+    const details = {
+        version: DETAILS_VERSION,
+        updatedAt: 1,
+        servers: Object.fromEntries([...darknet, gone].map((hostname) => [hostname, { hostname }])),
+    };
+    const exists = (host) => host in network || darknet.includes(host);
+    const lookup = (host) => {
+        if (!exists(host)) throw new Error(`Invalid host: '${host}'`);
+    };
+    const killed = [];
+    const removed = [];
+    const ns = {
+        print: () => {},
+        getHostname: () => 'home',
+        scan: (host) => network[host],
+        read: (file) => (file === DETAILS_FILE ? JSON.stringify(details) : ''),
+        serverExists: exists,
+        ps: (host) => {
+            lookup(host);
+            return host === 'dn-idle' ? [] : [{ filename: 'x.js' }];
+        },
+        killall: (host) => {
+            lookup(host);
+            killed.push(host);
+            return true;
+        },
+        ls: (host) => {
+            lookup(host);
+            return [`${host}.js`];
+        },
+        rm: (file, host) => {
+            lookup(host);
+            removed.push(`${host}:${file}`);
+            return true;
+        },
+    };
+
+    await main(ns);
+
+    assert.deepEqual(killed.slice(0, -1).sort(), ['a', 'darkweb', 'dn-busy']);
+    assert.equal(killed.at(-1), 'home');
+    assert.deepEqual(removed.sort(), ['a:a.js', 'darkweb:darkweb.js', 'dn-busy:dn-busy.js', 'dn-idle:dn-idle.js']);
 });
