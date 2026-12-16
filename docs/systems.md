@@ -156,7 +156,7 @@ program costs $50m from the dark web, by hand or through
 has no API. Source-File 15 or BitNode-15 puts it on home at every reset.
 
 `daemon.js` buys it through `Tasks/program-manager.js` (Singularity) and
-starts `darknet-crawler.js` once it is on home; `minder.js` starts the
+starts `bin/darknet-crawler.js` once it is on home; `minder.js` starts the
 crawler once the program exists but does not buy it.
 
 ### Infiltration
@@ -171,15 +171,15 @@ Each reaches into the page with `eval('document')` or `eval('window')`,
 which keeps the game's RAM calculator from charging for the names. All of
 them depend on the game's markup and break when it changes.
 
-- **`auto-backdoor.js`**, through `typeCommand` in `lib/terminal.js`:
+- **`workers/auto-backdoor.js`**, through `typeCommand` in `lib/terminal.js`:
   types `<route>;backdoor;home` into the Terminal's input by calling the
   input's React handlers. It stands in for `ns.singularity.connect` and
   `ns.singularity.installBackdoor`, so backdoors work without Source-File 4.
   It works only while the Terminal page is showing and idle. `minder.js`
   launches it whenever the network snapshot holds a server ready for one.
-- **`netmap.js` and `scan.js`**: draw the network with links that type the
+- **`bin/netmap.js` and `scan.js`**: draw the network with links that type the
   `connect` and `backdoor` commands into the Terminal when clicked.
-  `netmap.js` uses `typeCommand`; `scan.js` has its own copy of the same
+  `bin/netmap.js` uses `typeCommand`; `scan.js` has its own copy of the same
   trick. The player still clicks, so these save typing rather than replace
   Singularity.
 - **`casino.js`**: plays blackjack at the Iker Molina Casino by clicking the
@@ -264,8 +264,8 @@ the table, `git ls-files '*.js'` lists the scripts and
 
 | System | Status | Ours | Upstream's |
 |---|---|---|---|
-| Hacking servers | Mixed | `auto-backdoor.js`, `netmap.js`, `refresh-network.js`, `lib/snapshot.js`, `lib/Server.js`, `lib/terminal.js` | `daemon.js`, `Remote/hack-target.js`, `Remote/grow-target.js`, `Remote/weak-target.js`, `Remote/manualhack-target.js`, `analyze-hack.js`, `scan.js`, `Tasks/crack-host.js`, `Tasks/backdoor-all-servers.js`, `Tasks/backdoor-all-servers.js.backdoor-one.js` |
-| Scripts and files, ports | Mixed | `delete-scripts.js` | `helpers.js`, `git-pull.js`, `sync-scripts.js`, `kill-all-scripts.js`, `cleanup.js`, `grep.js`, `run-command.js`, `Tasks/run-with-delay.js`, `Tasks/write-file.js` |
+| Hacking servers | Mixed | `workers/auto-backdoor.js`, `bin/netmap.js`, `bin/refresh-network.js`, `lib/snapshot.js`, `lib/Server.js`, `lib/terminal.js` | `daemon.js`, `Remote/hack-target.js`, `Remote/grow-target.js`, `Remote/weak-target.js`, `Remote/manualhack-target.js`, `analyze-hack.js`, `scan.js`, `Tasks/crack-host.js`, `Tasks/backdoor-all-servers.js`, `Tasks/backdoor-all-servers.js.backdoor-one.js` |
+| Scripts and files, ports | Mixed | `tools/delete-scripts.js` | `helpers.js`, `git-pull.js`, `sync-scripts.js`, `kill-all-scripts.js`, `cleanup.js`, `grep.js`, `run-command.js`, `Tasks/run-with-delay.js`, `Tasks/write-file.js` |
 | Programs | Upstream's | | `Tasks/tor-manager.js`, `Tasks/program-manager.js` |
 | Formulas | None | | |
 | Purchased servers | Upstream's | | `host-manager.js` |
@@ -282,7 +282,7 @@ the table, `git ls-files '*.js'` lists the scripts and
 | Corporation | None | | |
 | Stanek's Gift | Upstream's | | `stanek.js`, `stanek.js.create.js`, `optimize-stanek.js`, `optimize-stanek.js.og.js` |
 | IPvGO | Upstream's | | `go.js` |
-| Darknet | Ours | `darknet-crawler.js`, `darknet-loot.js`, `darknet-free-ram.js`, `darknet-stasis.js`, `darknet-migrate.js`, `darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js` | |
+| Darknet | Ours | `bin/darknet-crawler.js`, `workers/darknet-loot.js`, `workers/darknet-free-ram.js`, `workers/darknet-stasis.js`, `workers/darknet-migrate.js`, `workers/darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js`, `data/darknet.js`, `data/game-passwords.js` | |
 | Infiltration | None | | |
 | Casino | Upstream's | | `casino.js` |
 
@@ -309,6 +309,7 @@ Scripts tied to no one system:
 | Orchestrators, which start other scripts | `minder.js` | `autopilot.js` |
 | Home upgrades (Singularity; no row above) | | `Tasks/ram-manager.js` |
 | Display and tools | | `stats.js`, `reserve.js`, `dev-console.js`, `dump-ns-namespace.js` |
+| Data modules used across systems | `data/game.js`, `data/settings.js` | |
 
 ## How the game charges script RAM
 
@@ -330,6 +331,10 @@ Each rule below was checked with the game's own calculator
 - **Imports.** A named import charges what that function reaches. A
   module's top-level code is charged to every script that imports it.
   `import * as` charges what every function in the module reaches.
+- **Re-exports.** The calculator does not resolve the path in
+  `export { name } from '../x.js'`, so it fails on any script that reaches
+  one, and the game refuses to run that script. Import the name, then
+  export it in a separate statement.
 - **By name, not by call.** Any identifier with the name of an `ns`
   function costs that function's RAM, `ns` call or not. A library function
   named `getResetInfo` adds 1 GB to a script that imports it; named
@@ -350,8 +355,8 @@ What that means for our scripts and libraries:
   makes it and exits, so the long-running caller never pays for it.
   Upstream's `helpers.js` does this in `getNsDataThroughFile`: it writes
   the command into a temporary script, runs it with `ns.run`, and reads the
-  result back from a file under `Temp/`. Our `refresh-network.js` holds
-  `getServer`'s 2 GB only while it writes the network snapshot.
+  result back from a file under `Temp/`. Our `bin/refresh-network.js`
+  holds `getServer`'s 2 GB only while it writes the network snapshot.
 - Library functions are never named after `ns` functions, and a library's
   work goes in exported functions, not top-level code.
 
