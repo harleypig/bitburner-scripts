@@ -88,6 +88,27 @@ for (const script of Object.keys(RAM_BUDGET)) {
     });
 }
 
+// The check above passes vacuously if either walk, the calculator's or
+// sourceWithImports', stops following imports. Some script must be charged
+// for an ns function that only a file it imports calls.
+test('the RAM walks follow imports: a script is charged for an ns call only an import makes', async () => {
+    const importOnly = [];
+
+    for (const script of Object.keys(RAM_BUDGET)) {
+        const own = readFileSync(join(repoDir, script), 'utf8');
+        const source = sourceWithImports(script);
+        const { entries } = await scriptRam(script);
+
+        for (const { type, name } of entries) {
+            const call = new RegExp(`\\bns\\.${name.replaceAll('.', '\\.')}\\b`);
+
+            if (type === 'fn' && !call.test(own) && call.test(source)) importOnly.push(`${script}: ${name}`);
+        }
+    }
+
+    assert.notDeepEqual(importOnly, [], 'no script is charged for an ns call made only in a file it imports');
+});
+
 test('the crawler, the looter and one phishing thread fit the smallest darknet server', () => {
     const unblocked = SMALLEST_SERVER_RAM - SMALLEST_SERVER_MAX_BLOCK;
     const total =
