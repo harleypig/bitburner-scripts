@@ -160,8 +160,11 @@ export const LARGE_PRIMES = [
 export const LARGE_PRIME_DIFFICULTY = 12;
 
 /**
- * KingOfTheHill: the main hill peaks at 10,000 m; the highest side hill at
- * 10,000 - 2,600 * 0.95 (getKingOfTheHillAltitude).
+ * KingOfTheHill: the main hill peaks at 10,000 m and the highest side hill
+ * at 10,000 - 2,600 * 0.95 = 7,530 m (getKingOfTheHillAltitude). Hills
+ * overlap, so a reading on a side hill can reach about 7,594 m, while the
+ * scan's sample nearest the main peak, at most half a hill width off it,
+ * reads at least 10,000 * e^-0.25, about 7,788 m. The ceiling sits between.
  */
 export const PEAK_ALTITUDE = 10000;
 export const SIDE_HILL_CEILING = 7600;
