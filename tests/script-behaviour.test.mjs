@@ -56,7 +56,10 @@ test('manualhack-target reads the arguments daemon.js sends', async (t) => {
     });
 });
 
-/** Runs run-command.js with `args` and returns the generated script and what `run` received. */
+/**
+ * Runs run-command.js with `args` and returns the generated script and what
+ * `run` received.
+ */
 async function runCommand(args) {
     const { main } = await script('run-command.js');
     const files = { 'helpers.js': readFileSync(join(repoDir, 'helpers.js'), 'utf8') };
@@ -119,7 +122,7 @@ test('hacknet-upgrade-manager toasts a suppressed error once', async () => {
         },
         getPlayer: () => ({ mults: { hacknet_node_money: 1 } }),
         hacknet: {
-            // The first call builds the starting status, outside the loop's try.
+            // Called first outside the loop's try, for the starting status.
             numNodes: () => {
                 if (numNodesCalls++ > 0) throw new Error('numNodes failed');
                 return 0;
