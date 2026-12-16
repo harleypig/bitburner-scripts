@@ -5,6 +5,7 @@ import {
     tryGetBitNodeMultipliers_Custom, getActiveSourceFiles_Custom,
     getFnRunViaNsExec, tail, autoRetry, getErrorInfo
 } from './helpers.js'
+import { CRAWLER_SCRIPT, DARKSCAPE_NAVIGATOR } from './lib/darknet.js'
 
 // daemon.js has histocially been the central orchestrator of almost every script in the game.
 // Only recently has it been "indentured" to an even higher-level orchestrator: autopilot.js
@@ -376,6 +377,8 @@ export async function main(ns) {
                 shouldRun: () => !options['disable-script'].includes('bladeburner.js') && reqRam(64)
                     && (6 in dictSourceFiles || 7 in dictSourceFiles) && bitNodeMults.BladeburnerRank != 0 // Don't run bladeburner in BN's where it can't rank up (currently just BN8)
             },
+            // The crawler must run on home, its one collector: below 32 GB, tryRunTool would start it on any host.
+            { name: CRAWLER_SCRIPT, shouldRun: () => reqRam(32) && hasDarkscapeNavigator },
         ];
         // Add any additional scripts to be run provided by --run-script arguments
         options['run-script'].forEach(s => asynchronousHelpers.push({ name: s }));
@@ -392,7 +395,7 @@ export async function main(ns) {
         periodicScripts = [
             // Buy tor as soon as we can if we haven't already, and all the port crackers
             { interval: 25000, name: "/Tasks/tor-manager.js", shouldRun: () => 4 in dictSourceFiles && !hasTorRouter },
-            { interval: 26000, name: "/Tasks/program-manager.js", shouldRun: () => 4 in dictSourceFiles && ownedCracks.length != 5 },
+            { interval: 26000, name: "/Tasks/program-manager.js", shouldRun: () => 4 in dictSourceFiles && (ownedCracks.length != 5 || !hasDarkscapeNavigator) },
             { interval: 27000, name: "/Tasks/contractor.js", minRamReq: 14.2 }, // Periodically look for coding contracts that need solving
             // Buy every hacknet upgrade with up to 4h payoff if it is less than 10% of our current money or 8h if it is less than 1% of our current money.
             { interval: 28000, name: "hacknet-upgrade-manager.js", shouldRun: shouldUpgradeHacknet, args: () => ["-c", "--max-payoff-time", "4h", "--max-spend", getPlayerMoney(ns) * 0.1] },
@@ -2314,12 +2317,14 @@ export async function main(ns) {
     const crackNames = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
     let ownedCracks = [];
     let hasTorRouter = false;
+    let hasDarkscapeNavigator = false;
 
-    /** Determine which port crackers we own
+    /** Determine which port crackers we own, and whether we own the darknet navigator
      * @param {NS} ns */
     async function updatePortCrackers(ns) {
-        const owned = await filesExist(ns, crackNames);
+        const owned = await filesExist(ns, [...crackNames, DARKSCAPE_NAVIGATOR]);
         ownedCracks = crackNames.filter((s, i) => owned[i]);
+        hasDarkscapeNavigator = owned[crackNames.length];
         // ns.scan no longer lists "darkweb" (a darknet server since 3.0.0), so ask
         // the game directly. Only needed with SF4, and only until Tor is bought.
         if (!hasTorRouter && 4 in dictSourceFiles)

@@ -1,11 +1,15 @@
+import { DARKSCAPE_NAVIGATOR } from '../lib/darknet.js'
+
 /** @param {NS} ns
  * the purpose of the program-manager is to buy all the programs
  * from the darkweb we can afford so we don't have to do it manually
  * or write them ourselves. Like tor-manager, this script dies a natural death
  * once all programs are bought. **/
 export async function main(ns) {
+    // Each missing program is tried in turn, so a dear one never blocks a cheaper one after it;
+    // order only picks the winner when money covers one but not both. The navigator ($50m) opens the darknet.
     /** @type {ProgramName[]} */
-    const programNames = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", "SQLInject.exe"];
+    const programNames = ["BruteSSH.exe", "FTPCrack.exe", "relaySMTP.exe", "HTTPWorm.exe", DARKSCAPE_NAVIGATOR, "SQLInject.exe"];
     const interval = 2000;
 
     const keepRunning = ns.args.length > 0 && ns.args[0] == "-c";
