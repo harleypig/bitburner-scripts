@@ -136,8 +136,8 @@ What the tests check, most of it against the game's own source:
   cannot measure, since the game will not run such a script.
 - **Aliases** (`aliases.test.mjs`): every line of `data/aliases.js` runs a
   script that exists, and `minder.js` and every script in `bin/` and
-  `tools/` has a line. What `tools/set-aliases.js` types is read back with
-  the game's own Terminal parser, under a fake `ns` and Terminal.
+  `tools/` has a line. `tools/set-aliases.js` is run under a fake `ns`
+  that records its `ns.ui.alias` calls.
 - **Fix-config scope** (`fix-config-scope.test.mjs`): every script is sorted
   into ours or upstream's by `biome.json`'s upstream override, and the test
   fails when one of ours is missing from the fix config's `files` pattern

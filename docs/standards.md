@@ -30,7 +30,8 @@ There is no second orchestrator beside it, as upstream has with
 by hand, each have a suggested Terminal alias. The list is
 `data/aliases.js`, one line per alias giving its name, its command and what
 it is for, and it is written down nowhere else. To set them all, type
-`run /tools/set-aliases.js` in an idle Terminal connected to home. It
+`run /tools/set-aliases.js` in a Terminal connected to home, where the
+scripts are. It sets each alias through the game's `ns.ui.alias`. It
 overwrites an alias of the same name and never removes one, so an alias
 dropped from the list stays until `unalias` removes it.
 
@@ -40,8 +41,9 @@ an alias works from any directory and passes its arguments on.
 
 Checked by: `aliases.test.mjs`, which fails when a line names a script
 that does not exist or one that needs no alias, and when one of those
-scripts has no line. It also reads what the tool types with the game's own
-Terminal parser.
+scripts has no line. It also checks each name against the game's rule for
+an alias name, and runs the tool under a fake `ns` to check that it sets
+every alias in the list once, in order.
 
 ## Our code lives in folders
 
