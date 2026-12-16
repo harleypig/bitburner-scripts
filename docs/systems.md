@@ -264,7 +264,7 @@ the table, `git ls-files '*.js'` lists the scripts and
 
 | System | Status | Ours | Upstream's |
 |---|---|---|---|
-| Hacking servers | Mixed | `workers/auto-backdoor.js`, `bin/netmap.js`, `bin/refresh-network.js`, `lib/snapshot.js`, `lib/Server.js`, `lib/terminal.js` | `daemon.js`, `Remote/hack-target.js`, `Remote/grow-target.js`, `Remote/weak-target.js`, `Remote/manualhack-target.js`, `analyze-hack.js`, `scan.js`, `Tasks/crack-host.js`, `Tasks/backdoor-all-servers.js`, `Tasks/backdoor-all-servers.js.backdoor-one.js` |
+| Hacking servers | Mixed | `workers/auto-backdoor.js`, `bin/netmap.js`, `bin/refresh-network.js`, `lib/snapshot.js`, `lib/terminal.js` | `daemon.js`, `Remote/hack-target.js`, `Remote/grow-target.js`, `Remote/weak-target.js`, `Remote/manualhack-target.js`, `analyze-hack.js`, `scan.js`, `Tasks/crack-host.js`, `Tasks/backdoor-all-servers.js`, `Tasks/backdoor-all-servers.js.backdoor-one.js` |
 | Scripts and files, ports | Mixed | `tools/delete-scripts.js` | `helpers.js`, `git-pull.js`, `sync-scripts.js`, `kill-all-scripts.js`, `cleanup.js`, `grep.js`, `run-command.js`, `Tasks/run-with-delay.js`, `Tasks/write-file.js` |
 | Programs | Upstream's | | `Tasks/tor-manager.js`, `Tasks/program-manager.js` |
 | Formulas | None | | |

@@ -36,14 +36,19 @@ overwrites an alias of the same name and never removes one, so an alias
 dropped from the list stays until `unalias` removes it.
 
 Why: the tool and the test read the one list, so there is no second copy
-to drift. Each command is `run` with the script's path from the root, so
-an alias works from any directory and passes its arguments on.
+to drift. Each command is `home; run /<path>`. `run` starts a script on
+the server the Terminal is connected to, and our scripts are on home, so
+going home first makes an alias work from any server; it also leaves the
+Terminal on home, which the owner chose over an alias that fails away from
+home (2026-12-16). The path is from the root, so the command never depends
+on the current directory, and the words typed after an alias go to `run`.
 
-Checked by: `aliases.test.mjs`, which fails when a line names a script
-that does not exist or one that needs no alias, and when one of those
-scripts has no line. It also checks each name against the game's rule for
-an alias name, and runs the tool under a fake `ns` to check that it sets
-every alias in the list once, in order.
+Checked by: `aliases.test.mjs`, which fails when a line is not
+`home; run /<path>`, when it names a script that does not exist or one
+that needs no alias, and when one of those scripts has no line. It also
+checks each name against the game's rule for an alias name, and runs the
+tool under a fake `ns` to check that it sets every alias in the list once,
+in order.
 
 ## Our code lives in folders
 
