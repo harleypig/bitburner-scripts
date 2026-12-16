@@ -1,6 +1,6 @@
 // The suggested Terminal aliases, one per line: its name, the command it
 // stands for, and what it is for. This list is the only place an alias is
-// written down; tools/set-aliases.js types an `alias` command for each.
+// written down; tools/set-aliases.js sets each through `ns.ui.alias`.
 // minder.js and every script in bin/ and tools/ has a line, and
 // tests/aliases.test.mjs fails when a line and the scripts disagree.
 //
@@ -15,8 +15,8 @@
 // they fail after a `cd`. Like any `run`, it starts the script on the server
 // the Terminal is connected to, which has to be home.
 //
-// A name is letters, digits and `_|!%,@-` (src/Alias.ts, aliasRegex). A
-// command holds no `"`: the tool puts it between double quotes.
+// A name is letters, digits and `_|!%,@-` (src/Alias.ts, aliasRegex);
+// `ns.ui.alias` throws on any other.
 
 /** @type {[string, string, string][]} */
 export const ALIASES = [
