@@ -65,6 +65,13 @@ commented-out code still triggers the warning.
   gap. Verification is local (the tests below, and `node --check`) plus a
   run in the game.
 
+## Coding standards
+
+Our coding standards, which every change to our own code follows, are in
+`docs/standards.md`, imported here so every session has them:
+
+@docs/standards.md
+
 ## Tests
 
 Run them from `tests/` (written and run with Node 24):
@@ -111,13 +118,19 @@ What the tests check, most of it against the game's own source:
   `lib/darknet-solvers.js` must crack servers made by the game's own
   generators, judged by the game's password checker, within the crawler's
   default attempt limit. Every darknet model except the Labyrinth must have
-  a solver, and the copied dictionaries must match the game's. Generators
-  are random, so each model is tried across a range of difficulties.
+  a solver. Generators are random, so each model is tried across a range of
+  difficulties.
+- **Data modules** (`data-modules.test.mjs`): every module in `data/` is
+  data only, and every constant in a `data/game*.js` module has a check
+  and matches the game's source. Also checks that `CRAWLER_FILES` lists
+  every darknet script and every file they import.
 - **Script RAM** (`script-ram.test.mjs`): the game's own RAM calculator
   measures each darknet script, and the test fails when one costs more than
   its budget in the test; raising a budget is a decision. The calculator
   charges by name, so the test also fails when an identifier that is not an
-  `ns` call matches an `ns` function: rename it.
+  `ns` call matches an `ns` function: rename it. It also runs the
+  calculator over every script and fails on any it cannot measure, since
+  the game will not run such a script.
 - **Fix-config scope** (`fix-config-scope.test.mjs`): every script is sorted
   into ours or upstream's by `biome.json`'s upstream override, and the test
   fails when one of ours is missing from the fix config's `files` pattern
@@ -161,11 +174,12 @@ in two tiers:
   error.
 - **Our own files** get the full recommended rules and the formatter:
   4-space indent, single quotes, 120 columns. They are `*.mjs`, JSON, and
-  our own scripts, which `biome.json` names as negated entries in its
-  upstream override.
+  our own scripts: `minder.js` and the `bin/`, `data/`, `lib/`, `tools/`
+  and `workers/` folders, which `biome.json` names as negated entries in
+  its upstream override.
 
-A new script of our own goes in two places together: a negated entry in
-that override, and the top-level `files` pattern of
+A new folder or root script of our own goes in two places together: a
+negated entry in that override, and the top-level `files` pattern of
 `.pre-commit-config-fix.yaml`. `fix-config-scope.test.mjs` fails when the
 two disagree.
 
