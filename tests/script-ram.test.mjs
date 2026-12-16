@@ -5,11 +5,12 @@
 // charged, so a rename can cost or save gigabytes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { test } from 'node:test';
 
 import { scriptRam } from './lib/game-ram.mjs';
 import { repoDir } from './lib/game-source.mjs';
+import { scriptFiles } from './lib/scripts.mjs';
 
 // GB one thread of each script may cost. Raising one is a decision: the
 // smallest darknet server has 16 GB and up to 1 GB of it blocked
@@ -69,4 +70,19 @@ test('the crawler, the looter and one phishing thread fit the smallest darknet s
     const total = measured['darknet-crawler.js'] + measured['darknet-loot.js'] + measured['darknet-phish.js'];
 
     assert.ok(total <= unblocked, `${total} GB needed, ${unblocked} GB unblocked`);
+});
+
+// The calculator resolves imports itself, and differently from the game's
+// module loader: it fails on `export { name } from '../x.js'`, which the
+// loader accepts, and the game then refuses to run the script.
+test("the game's RAM calculator accepts every script", async () => {
+    const refused = [];
+
+    for (const file of scriptFiles()) {
+        const script = relative(repoDir, file);
+
+        await scriptRam(script).catch((error) => refused.push(error.message));
+    }
+
+    assert.deepEqual(refused, []);
 });
