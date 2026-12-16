@@ -183,7 +183,8 @@ test('kill-all-scripts also kills and cleans the darknet servers the crawler has
     // A scan never returns a darknet server, darkweb included.
     const network = { home: ['a'], a: ['home'] };
     const darknet = ['darkweb', 'dn-busy', 'dn-idle'];
-    // Deleted by the darknet since the crawler saw it: the game throws on its name.
+    // Deleted by the darknet since the crawler saw it: the game throws on its
+    // name.
     const gone = 'dn-gone';
     const details = {
         version: DETAILS_VERSION,

@@ -8,8 +8,11 @@ import { build } from 'esbuild';
 import { gameSourceDir, repoDir } from './game-source.mjs';
 
 // The calculator parses .js with acorn only. Babel and SWC are for JSX and
-// TypeScript, lodash is one regex escape in the path code, and the player
-// is read only for Singularity costs, which the scripts here never call.
+// TypeScript, and lodash is one regex escape in the path code. The player
+// is read only for Singularity costs (SF4Cost in RamCostGenerator.ts): this
+// one is in BitNode 1 with no SF4, so every Singularity function costs 16
+// times its base, as with SF4.1. A player with SF4.2 pays 4 times, and with
+// SF4.3 or in BitNode 4 once, so a Singularity script measures high for them.
 const stubs = {
     '@babel/standalone': 'export const packages = {};',
     '@swc/wasm-web': 'export const transformSync = () => { throw new Error("no swc"); };',
