@@ -4,8 +4,9 @@
 // to free the link. Unlinking also takes the server's backdoor flag off
 // (src/DarkNet/effects/effects.ts). The 12 GB of setStasisLink is held only
 // while it runs, up to 30 s.
+import { DEFAULT_REPORT_PORT } from './data/darknet.js';
 import { getConfiguration, log } from './helpers.js';
-import { DEFAULT_REPORT_PORT, sendReport } from './lib/darknet.js';
+import { sendReport } from './lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [

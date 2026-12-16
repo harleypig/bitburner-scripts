@@ -8,34 +8,46 @@
 // server leaves cache opening to darknet-loot.js, freeing blocked RAM (its
 // own or a neighbour's) to darknet-free-ram.js and spare RAM to
 // darknet-phish.js, so the looping script stays small.
-import { getConfiguration, log } from './helpers.js';
 import {
-    AUTH_FAILURE,
-    appendEventLog,
-    applyReport,
+    COLLECT_INTERVAL_MS,
+    CRAWL_INTERVAL_MS,
     CRAWLER_FILES,
     CRAWLER_SCRIPT,
     CRAWLER_VERSION,
-    chooseKeepers,
     DARKNET_SCRIPTS,
     DEFAULT_KEEPER_PORT,
     DEFAULT_REPORT_PORT,
     DETAILS_FILE,
+    EVENT_LOG_LINES,
+    FREE_NEIGHBOUR_SHARE,
+    FREE_RAM_SCRIPT,
+    HEARTBLEED_LOG_LINES,
+    HOME_VERSION_FILE,
+    KEEPER_BASE,
+    KEEPER_MARGIN,
+    KEEPER_STEP,
+    LOOT_SCRIPT,
+    MAX_ATTEMPTS,
+    MIGRATE_SCRIPT,
+    PHISH_RESERVE_RAM,
+    PHISH_SCRIPT,
+    RETRY_DELAY_MS,
+    STASIS_SCRIPT,
+    TIMEOUT_RETRIES,
+} from './data/darknet.js';
+import { CACHE_EXTENSION } from './data/game.js';
+import { getConfiguration, log } from './helpers.js';
+import {
+    appendEventLog,
+    applyReport,
+    chooseKeepers,
     emptyDetails,
     emptyTree,
-    FREE_RAM_SCRIPT,
     fieldsFromDetails,
-    HOME_VERSION_FILE,
-    LOOT_SCRIPT,
-    MIGRATE_SCRIPT,
-    PHISH_SCRIPT,
     publishKeepers,
-    REQUEST_TIMEOUT,
     readDetails,
     readKeepers,
     readTree,
-    STASIS_SCRIPT,
-    STORM_SEED,
     sendReport,
     syncStasis,
     takeReports,
@@ -47,19 +59,19 @@ import { feedbackFor, solvers } from './lib/darknet-solvers.js';
 // behaviour that is on by default is turned off by a `no-` flag.
 /** @type {[string, string | number | boolean | string[]][]} */
 export const argsSchema = [
-    ['interval', 5000], // Milliseconds between crawl loops
-    ['collect-interval', 1000], // On home: milliseconds between reads of the report port while waiting
+    ['interval', CRAWL_INTERVAL_MS], // Milliseconds between crawl loops
+    ['collect-interval', COLLECT_INTERVAL_MS], // On home: milliseconds between reads of the report port while waiting
     ['report-port', DEFAULT_REPORT_PORT], // Port the copies report on; any free port number
-    ['max-attempts', 1000], // Password attempts on one server before giving up on it for --retry-delay
-    ['timeout-retries', 3], // Retries of one attempt that timed out from darknet instability
-    ['heartbleed-logs', 8], // Log lines read back after a failed attempt to find its feedback
-    ['retry-delay', 300000], // Milliseconds before a server that could not be cracked is tried again
-    ['phish-reserve-ram', 0], // GB of a cracked server's RAM to leave free of phishing
+    ['max-attempts', MAX_ATTEMPTS], // Password attempts on one server before giving up on it for --retry-delay
+    ['timeout-retries', TIMEOUT_RETRIES], // Retries of one attempt that timed out from darknet instability
+    ['heartbleed-logs', HEARTBLEED_LOG_LINES], // Log lines read back after a failed attempt to find its feedback
+    ['retry-delay', RETRY_DELAY_MS], // Milliseconds before a server that could not be cracked is tried again
+    ['phish-reserve-ram', PHISH_RESERVE_RAM], // GB of a cracked server's RAM to leave free of phishing
     // Share, 0 to 1, of a darknet server's spare RAM (with what its phishers
     // hold) that may free blocked neighbours; the rest phishes. 1 gives
     // freeing all of it, 0 frees no neighbour. Its own block is always freed
     // first, with every thread that fits.
-    ['free-neighbour-share', 0.5],
+    ['free-neighbour-share', FREE_NEIGHBOUR_SHARE],
     ['no-spread', false], // Do not copy this script onto cracked servers
     ['no-loot', false], // Do not run darknet-loot.js (open .cache files)
     ['keep-blocked-ram', false], // Do not run darknet-free-ram.js (memoryReallocation)
@@ -76,9 +88,9 @@ export const argsSchema = [
     // a linked one kept until a challenger beats it by --keeper-margin.
     ['no-stasis-link', false],
     ['keeper-port', DEFAULT_KEEPER_PORT], // Port home publishes the keepers on; any free port number but --report-port
-    ['keeper-base', 0.1], // Keeper score per GB at depth 0
-    ['keeper-step', 0.05], // Keeper score per GB added by each level of depth
-    ['keeper-margin', 1.25], // Times a linked server's score a challenger must beat to take its link
+    ['keeper-base', KEEPER_BASE], // Keeper score per GB at depth 0
+    ['keeper-step', KEEPER_STEP], // Keeper score per GB added by each level of depth
+    ['keeper-margin', KEEPER_MARGIN], // Times a linked server's score a challenger must beat to take its link
     // Forced migration: darknet-migrate.js costs 4 GB of RAM and 6 s per
     // induceServerMigration call, and moves a cracked neighbour, with the
     // copy on it, to another part of the darknet; the copies around it lose
@@ -98,7 +110,7 @@ export const argsSchema = [
     // at most once per 30 minutes (src/DarkNet/effects/ramblock.ts).
     ['no-storm-seed', false],
     ['no-event-log', false], // Send no events home, and on home write none to Temp/darknet-log.txt
-    ['event-log-lines', 500], // On home: lines Temp/darknet-log.txt keeps, the newest
+    ['event-log-lines', EVENT_LOG_LINES], // On home: lines Temp/darknet-log.txt keeps, the newest
     ['self-password', ''], // Set by the copy that launched this one: the password of this server
     ['crawler-version', 0], // Set by the copy that launched this one: its CRAWLER_VERSION; 0 is unversioned
 ];
@@ -286,12 +298,16 @@ async function tryPassword(ns, options, target, guess, wantFeedback, budget) {
 
     let result = await ns.dnet.authenticate(target, guess);
 
-    for (let retry = 0; retry < Number(options['timeout-retries']) && result.code === REQUEST_TIMEOUT; retry++)
+    for (
+        let retry = 0;
+        retry < Number(options['timeout-retries']) && result.code === ns.enums.DarknetResponseCode.RequestTimeOut;
+        retry++
+    )
         result = await ns.dnet.authenticate(target, guess);
 
     if (result.success) return { success: true, feedback: null };
 
-    if (result.code !== AUTH_FAILURE) {
+    if (result.code !== ns.enums.DarknetResponseCode.AuthFailure) {
         budget.error = result.message;
         throw new GiveUp(result.message);
     }
@@ -683,8 +699,8 @@ export function tendSelf(ns, options, host, state, report) {
     const blocked = !options['keep-blocked-ram'] && blockedRam > 0;
     // One ls lists caches and programs alike (src/NetscriptFunctions.ts ls).
     const files = options['no-loot'] ? [] : ns.ls(host);
-    const caches = files.filter((file) => file.endsWith('.cache'));
-    const seed = !options['no-storm-seed'] && files.includes(STORM_SEED);
+    const caches = files.filter((file) => file.endsWith(CACHE_EXTENSION));
+    const seed = !options['no-storm-seed'] && files.includes(ns.enums.ProgramName.stormSeed);
     const running = ns.ps(host);
     const looting = running.some((process) => process.filename === LOOT_SCRIPT);
 

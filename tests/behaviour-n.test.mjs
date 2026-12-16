@@ -17,11 +17,11 @@ const loot = await import(join(repoDir, 'darknet-loot.js'));
 const freeRam = await import(join(repoDir, 'darknet-free-ram.js'));
 const stasis = await import(join(repoDir, 'darknet-stasis.js'));
 const minder = await import(join(repoDir, 'minder.js'));
+const { chooseKeepers } = await import(join(repoDir, 'lib', 'darknet.js'));
 const {
     CRAWLER_FILES,
     CRAWLER_SCRIPT,
     CRAWLER_VERSION,
-    chooseKeepers,
     DETAILS_FILE,
     EVENT_LOG_FILE,
     FREE_RAM_SCRIPT,
@@ -31,7 +31,7 @@ const {
     PHISH_SCRIPT,
     STASIS_SCRIPT,
     TREE_FILE,
-} = await import(join(repoDir, 'lib', 'darknet.js'));
+} = await import(join(repoDir, 'data', 'darknet.js'));
 
 const RAM = Object.fromEntries(
     await Promise.all(

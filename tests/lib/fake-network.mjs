@@ -4,26 +4,7 @@
 // open ports, the per-server getters that take a normal server throw for a
 // hacknet server, and reading a missing file returns ''. ns.enums.ProgramName
 // is the game's own enum, read from its source.
-import { build } from 'esbuild';
-
-import { gameSourceDir } from './game-source.mjs';
-
-/** The game's CompletedProgramName, which ns.enums.ProgramName is at runtime. */
-async function loadProgramName() {
-    const result = await build({
-        entryPoints: [`${gameSourceDir()}/src/Programs/Enums.ts`],
-        bundle: true,
-        format: 'esm',
-        platform: 'node',
-        write: false,
-        logLevel: 'silent',
-    });
-    const bundle = Buffer.from(result.outputFiles[0].contents).toString('base64');
-
-    return (await import(`data:text/javascript;base64,${bundle}`)).CompletedProgramName;
-}
-
-const ProgramName = await loadProgramName();
+import { ProgramName } from './game-enums.mjs';
 
 /**
  * @typedef {object} FakeHost

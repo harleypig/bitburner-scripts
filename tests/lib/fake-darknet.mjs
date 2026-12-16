@@ -11,6 +11,7 @@
 // whose RAM does not fit, as the game does. getScriptRam answers 0 for a
 // script that is not on the server, and exec throws on a thread count that
 // is not a positive whole number, as the game does.
+import { DarknetResponseCode, ProgramName } from './game-enums.mjs';
 
 /**
  * @typedef {object} FakeDarknetServer
@@ -123,6 +124,7 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {}, 
         const connected = (target) => target === host || (server(host).links ?? []).includes(target);
 
         const ns = {
+            enums: { DarknetResponseCode, ProgramName },
             pid,
             args,
             printed,

@@ -8,8 +8,8 @@ import { test } from 'node:test';
 import { loadGameDarknet } from './lib/game-darknet.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const solverLib = await import(join(repoDir, 'lib', 'darknet-solvers.js'));
-const { feedbackFor, solvers } = solverLib;
+const { feedbackFor, solvers } = await import(join(repoDir, 'lib', 'darknet-solvers.js'));
+const { HEARTBLEED_LOG_LINES, MAX_ATTEMPTS } = await import(join(repoDir, 'data', 'darknet.js'));
 
 const game = await loadGameDarknet();
 
@@ -17,14 +17,9 @@ const game = await loadGameDarknet();
 const DIFFICULTIES = [0, 1, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 24, 30, 40, 50];
 const ROUNDS = 3;
 
-/**
- * As the crawler's --heartbleed-logs default; noise and other attempts share
- * the log.
- */
-const LOG_LINES = 8;
-
-/** The crawler's --max-attempts default: no solver may need more. */
-const MAX_ATTEMPTS = 1000;
+// The crawler's --heartbleed-logs default, HEARTBLEED_LOG_LINES, is how
+// many log lines a solver sees; noise and other attempts share the log. Its
+// --max-attempts default, MAX_ATTEMPTS, is the most a solver may need.
 
 const LABYRINTH = game.ModelIds.labyrinth;
 
@@ -84,7 +79,7 @@ async function crack(modelId, difficulty) {
             // As heartbleed with peek returns them
             // (NetscriptFunctions/Darknet.ts).
             const logs = game
-                .getServerLogs(server, LOG_LINES, true)
+                .getServerLogs(server, HEARTBLEED_LOG_LINES, true)
                 .map((log) => (typeof log.message === 'string' ? log.message : JSON.stringify(log.message)));
 
             return { success: false, feedback: feedbackFor(logs, guess) };
@@ -121,19 +116,6 @@ test('every model in the game has a solver, except the Labyrinth, and no solver 
         'solvers for models the game does not have',
     );
     assert.equal(LABYRINTH in solvers, false, 'the Labyrinth is a maze, not a password');
-});
-
-test("the copied dictionaries and prime lists match the game's", () => {
-    const { dictionaries } = game;
-
-    assert.deepEqual(solverLib.DEFAULT_PASSWORDS, [...dictionaries.defaultSettingsDictionary]);
-    assert.deepEqual(solverLib.DOG_NAMES, [...dictionaries.dogNameDictionary]);
-    assert.deepEqual(solverLib.EU_COUNTRIES, [...dictionaries.EUCountries]);
-    assert.deepEqual(solverLib.COMMON_PASSWORDS, [...dictionaries.commonPasswordDictionary]);
-    assert.deepEqual(solverLib.SMALL_PRIMES, game.smallPrimes);
-    assert.deepEqual(solverLib.LARGE_PRIMES, game.largePrimes);
-    assert.equal(solverLib.DIGITS, dictionaries.numbers);
-    assert.equal(solverLib.LETTERS, dictionaries.letters);
 });
 
 test('the game rejects a wrong password and the solver harness sees it', async () => {

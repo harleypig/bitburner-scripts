@@ -3,8 +3,10 @@
 // --no-storm-seed), and exits. darknet-crawler.js starts it when a cache or
 // a seed is there; it holds openCache's RAM only while it runs. Freeing
 // blocked RAM is darknet-free-ram.js's.
+import { DEFAULT_REPORT_PORT } from './data/darknet.js';
+import { CACHE_EXTENSION } from './data/game.js';
 import { getConfiguration } from './helpers.js';
-import { DEFAULT_REPORT_PORT, STORM_SEED, sendReport } from './lib/darknet.js';
+import { sendReport } from './lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
@@ -25,7 +27,7 @@ export function autocomplete(data) {
  * @returns {string[]} what each held
  */
 function openCaches(ns, host) {
-    return ns.ls(host, '.cache').map((file) => `${file}: ${ns.dnet.openCache(file, true).message}`);
+    return ns.ls(host, CACHE_EXTENSION).map((file) => `${file}: ${ns.dnet.openCache(file, true).message}`);
 }
 
 //----------------------------------------------------------------------------
@@ -42,7 +44,8 @@ export async function main(ns) {
 
     for (const message of messages) ns.print(message);
 
-    const seed = !options['no-storm-seed'] && ns.fileExists(STORM_SEED, host);
+    const stormSeed = ns.enums.ProgramName.stormSeed;
+    const seed = !options['no-storm-seed'] && ns.fileExists(stormSeed, host);
     const events = messages.map((message) => ({ at: Date.now(), server: host, message: `opened ${message}` }));
 
     if (seed) events.push({ at: Date.now(), server: host, message: `unleashed the storm seed on ${host}` });
@@ -60,6 +63,6 @@ export async function main(ns) {
 
     if (!seed) return;
 
-    ns.print(`Unleashing ${STORM_SEED}.`);
+    ns.print(`Unleashing ${stormSeed}.`);
     ns.dnet.unleashStormSeed();
 }

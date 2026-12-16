@@ -179,7 +179,7 @@ test('kill-all-scripts kills every busy server, cleans them, and kills its own l
 
 test('kill-all-scripts also kills and cleans the darknet servers the crawler has seen', async () => {
     const { main } = await script('kill-all-scripts.js');
-    const { DETAILS_FILE, DETAILS_VERSION } = await script('lib/darknet.js');
+    const { DETAILS_FILE, DETAILS_VERSION } = await script('data/darknet.js');
     // A scan never returns a darknet server, darkweb included.
     const network = { home: ['a'], a: ['home'] };
     const darknet = ['darkweb', 'dn-busy', 'dn-idle'];
