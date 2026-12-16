@@ -21,8 +21,11 @@ const aliasedScripts = scriptFiles()
     .map((file) => relative(repoDir, file).split(sep).join('/'))
     .filter((path) => path === 'minder.js' || ALIASED_FOLDERS.includes(path.split('/')[0]));
 
-/** The script a list command runs, from `run /<path>` and any arguments. */
-const scriptOf = (command) => /^run \/(\S+\.js)(?: |$)/.exec(command)?.[1];
+// Every command goes home first, so it works from any server.
+const commandForm = /^home; run \/(\S+\.js)(?: |$)/;
+
+/** The script a list command runs, from `home; run /<path>` and any arguments. */
+const scriptOf = (command) => commandForm.exec(command)?.[1];
 
 /**
  * A regular expression literal assigned to `name` in a game source file.
@@ -44,6 +47,10 @@ const aliasRegex = gameRegex('Alias.ts', 'aliasRegex');
 
 test('every alias line runs a script that exists and needs an alias, and every such script has one', () => {
     assert.ok(aliasedScripts.includes('minder.js'), 'minder.js was not found');
+
+    const otherForm = ALIASES.filter(([, command]) => !commandForm.test(command));
+
+    assert.deepEqual(otherForm, [], 'these lines are not `home; run /<path>`');
 
     const listed = ALIASES.map(([, command]) => scriptOf(command));
     const unknown = ALIASES.filter(([, command]) => !aliasedScripts.includes(scriptOf(command)));
