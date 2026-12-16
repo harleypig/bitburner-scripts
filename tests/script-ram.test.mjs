@@ -29,6 +29,7 @@ const RAM_BUDGET = {
     'workers/darknet-stasis.js': 13.65,
     'workers/darknet-migrate.js': 5.6,
     'tools/delete-scripts.js': 2.6,
+    'tools/set-aliases.js': 1.6,
 };
 
 // Our scripts are minder.js and every script in these folders; lib/ and
