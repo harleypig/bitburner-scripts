@@ -645,7 +645,13 @@ function keepStasis(ns, options, state) {
 
     if (syncStasis(details, linked)) writeDarknetFiles(ns, details, readTree(ns) ?? emptyTree());
 
-    const keepers = chooseKeepers(details.servers, linked, ns.dnet.getStasisLinkLimit(), {
+    // A record outlives its server when a webstorm deletes it or an augment
+    // install replaces the darknet. getServerDetails reports a missing
+    // server offline rather than throwing, and costs nothing more here.
+    const live = Object.fromEntries(
+        Object.entries(details.servers).filter(([hostname]) => ns.dnet.getServerDetails(hostname).isOnline),
+    );
+    const keepers = chooseKeepers(live, linked, ns.dnet.getStasisLinkLimit(), {
         base: Number(options['keeper-base']),
         step: Number(options['keeper-step']),
         margin: Number(options['keeper-margin']),

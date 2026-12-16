@@ -844,6 +844,18 @@ test('a linked server that is no longer a keeper unlinks itself, and home record
     assert.deepEqual(stasisExecs(fake, 'big-1'), [[['--report-port', '20'], true]]);
 });
 
+test('home never makes a keeper of a server the details file remembers but the game no longer has', async () => {
+    // An augment install replaces the darknet and a webstorm deletes
+    // servers, so a record can outlive its server; this one outscores big-1.
+    const fake = darkwebWith({ 'big-1': { maxRam: 64 } });
+    const gone = { hostname: 'gone-1', status: 'cracked', online: true, isStationary: false, maxRam: 1024, depth: 5 };
+
+    fake.world.files.home[DETAILS_FILE] = JSON.stringify({ version: 1, updatedAt: 0, servers: { 'gone-1': gone } });
+    await crawlToKeepers(fake);
+
+    assert.deepEqual(JSON.parse(fake.world.ports.get(21).at(-1)).keepers, ['big-1']);
+});
+
 test('a copy does nothing about stasis while the keeper port is empty, even when linked', async () => {
     const fake = darkwebWith({ 'big-1': { maxRam: 64, rooted: true } }, DARKWEB_RAM, { linked: ['big-1'] });
 
