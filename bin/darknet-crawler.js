@@ -34,9 +34,9 @@ import {
     RETRY_DELAY_MS,
     STASIS_SCRIPT,
     TIMEOUT_RETRIES,
-} from './data/darknet.js';
-import { CACHE_EXTENSION } from './data/game.js';
-import { getConfiguration, log } from './helpers.js';
+} from '../data/darknet.js';
+import { CACHE_EXTENSION } from '../data/game.js';
+import { getConfiguration, log } from '../helpers.js';
 import {
     appendEventLog,
     applyReport,
@@ -52,8 +52,8 @@ import {
     syncStasis,
     takeReports,
     writeDarknetFiles,
-} from './lib/darknet.js';
-import { feedbackFor, solvers } from './lib/darknet-solvers.js';
+} from '../lib/darknet.js';
+import { feedbackFor, solvers } from '../lib/darknet-solvers.js';
 
 // Boolean flags can only be switched on from the command line, so a
 // behaviour that is on by default is turned off by a `no-` flag.
@@ -336,7 +336,7 @@ async function tryPassword(ns, options, target, guess, wantFeedback, budget) {
  * @param {string} target
  * @param {DarknetServerDetails} details
  * @param {string | undefined} known
- * @param {Partial<import('./lib/darknet.js').DarknetRecord>} fields
+ * @param {Partial<import('../lib/darknet.js').DarknetRecord>} fields
  * @param {Set<string>} logsTaken servers whose logs were captured this run
  * @returns {Promise<{ ok: boolean, password?: string }>} password is missing when the session came without one
  */
@@ -438,7 +438,7 @@ function spread(ns, state, target, password) {
  * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
  * @param {string} host
  * @param {CrawlState} state
- * @returns {Promise<import('./lib/darknet.js').Report>}
+ * @returns {Promise<import('../lib/darknet.js').Report>}
  */
 export async function crawlOnce(ns, options, host, state) {
     const now = Date.now();
@@ -496,7 +496,7 @@ export async function crawlOnce(ns, options, host, state) {
  * includes one blocked entirely.
  * @param {NS} ns
  * @param {string} host
- * @param {import('./lib/darknet.js').Report} report this loop's
+ * @param {import('../lib/darknet.js').Report} report this loop's
  */
 function neighboursToFree(ns, host, report) {
     const selfHelp = ns.getScriptRam(CRAWLER_SCRIPT, host) + ns.getScriptRam(FREE_RAM_SCRIPT, host);
@@ -531,7 +531,7 @@ function freerTarget(process) {
  * @param {CrawlState} state
  * @param {string} port
  * @param {string} why phishing may not run this loop, or '' if it may
- * @param {import('./lib/darknet.js').Report} report this loop's
+ * @param {import('../lib/darknet.js').Report} report this loop's
  */
 function shareRam(ns, options, state, port, why, report) {
     const host = state.host;
@@ -690,7 +690,7 @@ function keepStasis(ns, options, state) {
  * @param {Record<string, string | number | boolean>} options flags, as getConfiguration returns them
  * @param {string} host
  * @param {CrawlState} state
- * @param {import('./lib/darknet.js').Report} report this loop's
+ * @param {import('../lib/darknet.js').Report} report this loop's
  */
 export function tendSelf(ns, options, host, state, report) {
     const port = String(options['report-port']);
@@ -791,7 +791,7 @@ export function collectReports(ns, port, options) {
  * @property {Set<string>} migrating
  * @property {string} host the server this copy runs on
  * @property {boolean} quiet --no-event-log
- * @property {import('./lib/darknet.js').DarknetEvent[]} events queued for the next report
+ * @property {import('../lib/darknet.js').DarknetEvent[]} events queued for the next report
  * @property {Map<string, string>} said the last event message queued under each key
  */
 

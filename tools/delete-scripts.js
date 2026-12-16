@@ -1,5 +1,5 @@
-import { SCRIPT_EXTENSIONS } from './data/game.js';
-import { KEPT_SCRIPTS } from './data/settings.js';
+import { SCRIPT_EXTENSIONS } from '../data/game.js';
+import { KEPT_SCRIPTS } from '../data/settings.js';
 
 /** @type {[string, boolean][]} */
 const argsSchema = [

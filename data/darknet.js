@@ -13,7 +13,7 @@
  * a running script keeps the code it started with when its file is
  * overwritten.
  */
-export const CRAWLER_VERSION = 6;
+export const CRAWLER_VERSION = 7;
 
 /**
  * Under Temp/, so cleanup.js deletes it, cracked passwords included; the
@@ -37,12 +37,12 @@ export const HOME_VERSION_FILE = 'Temp/darknet-crawler-version.txt';
 export const DETAILS_VERSION = 1;
 export const TREE_VERSION = 1;
 
-export const CRAWLER_SCRIPT = 'darknet-crawler.js';
-export const LOOT_SCRIPT = 'darknet-loot.js';
-export const FREE_RAM_SCRIPT = 'darknet-free-ram.js';
-export const PHISH_SCRIPT = 'darknet-phish.js';
-export const STASIS_SCRIPT = 'darknet-stasis.js';
-export const MIGRATE_SCRIPT = 'darknet-migrate.js';
+export const CRAWLER_SCRIPT = 'bin/darknet-crawler.js';
+export const LOOT_SCRIPT = 'workers/darknet-loot.js';
+export const FREE_RAM_SCRIPT = 'workers/darknet-free-ram.js';
+export const PHISH_SCRIPT = 'workers/darknet-phish.js';
+export const STASIS_SCRIPT = 'workers/darknet-stasis.js';
+export const MIGRATE_SCRIPT = 'workers/darknet-migrate.js';
 
 /** What runs on a darknet server for the crawler, the crawler included. */
 export const DARKNET_SCRIPTS = [
@@ -82,7 +82,7 @@ export const DEFAULT_KEEPER_PORT = 21;
 /** The cache messages kept per server in the details file, the newest. */
 export const LOOT_MESSAGES_KEPT = 10;
 
-// Defaults of darknet-crawler.js's arguments, each described in its
+// Defaults of bin/darknet-crawler.js's arguments, each described in its
 // argsSchema under the argument named.
 
 /** --interval, ms */

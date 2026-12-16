@@ -1,7 +1,7 @@
 // Forces a neighbouring darknet server to migrate, with the crawler copy on
 // it, to another part of the darknet, then exits. Started by
 // darknet-crawler.js only with --migrate; see that flag for the cost.
-import { log } from './helpers.js';
+import { log } from '../helpers.js';
 
 /** @param {NS} ns */
 export async function main(ns) {

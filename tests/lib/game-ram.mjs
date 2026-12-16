@@ -63,7 +63,7 @@ async function loadCalculator() {
 /**
  * The static RAM, in GB, the game charges for one thread of a script in this
  * repository, imports included.
- * @param {string} script path from the repository root, such as 'darknet-crawler.js'
+ * @param {string} script path from the repository root, such as 'bin/darknet-crawler.js'
  * @returns {Promise<{ cost: number, entries: { type: string, name: string, cost: number }[] }>}
  */
 export async function scriptRam(script) {

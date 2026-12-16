@@ -17,9 +17,9 @@ export const SNAPSHOT_VERSION = 1;
 // minder.js
 
 /** What minder.js runs to write the snapshot. */
-export const REFRESHER_SCRIPT = 'refresh-network.js';
+export const REFRESHER_SCRIPT = 'bin/refresh-network.js';
 
-export const AUTO_BACKDOOR_SCRIPT = 'auto-backdoor.js';
+export const AUTO_BACKDOOR_SCRIPT = 'workers/auto-backdoor.js';
 
 /** --interval, ms */
 export const MINDER_INTERVAL_MS = 10000;
@@ -36,7 +36,7 @@ export const DARKNET_RETRY_MS = 30000;
 /** How often minder.js checks whether the refresher has finished. */
 export const REFRESH_POLL_MS = 100;
 
-// auto-backdoor.js
+// workers/auto-backdoor.js
 
 /** How often it checks whether the Terminal is free again. */
 export const BACKDOOR_POLL_MS = 250;
@@ -44,7 +44,7 @@ export const BACKDOOR_POLL_MS = 250;
 /** Added to the backdoor's own time to cover the connects before it. */
 export const BACKDOOR_MARGIN_MS = 5000;
 
-// netmap.js
+// bin/netmap.js
 
 /** --interval, ms */
 export const NETMAP_INTERVAL_MS = 2000;
@@ -61,7 +61,7 @@ export const BACKDOOR_COLOUR = '#0ff';
 export const LOCKED_BACKDOOR_COLOUR = '#666';
 export const LEVEL_COLOUR = 'red';
 
-// delete-scripts.js
+// tools/delete-scripts.js
 
 /**
  * Root scripts it never deletes: git-pull.js, so the scripts can be

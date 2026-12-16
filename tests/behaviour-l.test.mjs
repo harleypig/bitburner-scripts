@@ -12,7 +12,7 @@ import { repoDir } from './lib/game-source.mjs';
 const { SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
 const { addRoutes, backdoorTargets, crackFromSnapshot, readSnapshot, requestRefresh, takeRefreshRequest } =
     await import(join(repoDir, 'lib', 'snapshot.js'));
-const refresher = await import(join(repoDir, 'refresh-network.js'));
+const refresher = await import(join(repoDir, 'bin', 'refresh-network.js'));
 
 /** home - CSEC - avmnite-02h, with CSEC backdoored; plus a hacknet server. */
 function network() {

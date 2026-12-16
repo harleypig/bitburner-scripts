@@ -18,14 +18,12 @@
         {
             "includes": [
                 "**/*.js",
+                "!bin/**/*.js",
                 "!data/**/*.js",
                 "!lib/**/*.js",
-                "!auto-backdoor.js",
-                "!delete-scripts.js",
-                "!darknet-*.js",
-                "!minder.js",
-                "!netmap.js",
-                "!refresh-network.js"
+                "!tools/**/*.js",
+                "!workers/**/*.js",
+                "!minder.js"
             ],
             "formatter": { "enabled": false },
             "assist": { "enabled": false },

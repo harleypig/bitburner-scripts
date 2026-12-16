@@ -1,10 +1,10 @@
 // Backdoors one server by typing into the Terminal, then asks minder.js to
 // refresh the snapshot. Unofficial: it takes over the Terminal and works
 // only while the Terminal is showing; otherwise it does nothing.
-import { BACKDOOR_TIME_SHARE } from './data/game.js';
-import { BACKDOOR_MARGIN_MS, BACKDOOR_POLL_MS } from './data/settings.js';
-import { backdoorTargets, readSnapshot, requestRefresh } from './lib/snapshot.js';
-import { terminalState, typeCommand } from './lib/terminal.js';
+import { BACKDOOR_TIME_SHARE } from '../data/game.js';
+import { BACKDOOR_MARGIN_MS, BACKDOOR_POLL_MS } from '../data/settings.js';
+import { backdoorTargets, readSnapshot, requestRefresh } from '../lib/snapshot.js';
+import { terminalState, typeCommand } from '../lib/terminal.js';
 
 /** @param {NS} ns */
 export async function main(ns) {

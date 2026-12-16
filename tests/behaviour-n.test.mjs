@@ -12,10 +12,10 @@ import { fakeNetwork } from './lib/fake-network.mjs';
 import { scriptRam } from './lib/game-ram.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const crawler = await import(join(repoDir, 'darknet-crawler.js'));
-const loot = await import(join(repoDir, 'darknet-loot.js'));
-const freeRam = await import(join(repoDir, 'darknet-free-ram.js'));
-const stasis = await import(join(repoDir, 'darknet-stasis.js'));
+const crawler = await import(join(repoDir, 'bin', 'darknet-crawler.js'));
+const loot = await import(join(repoDir, 'workers', 'darknet-loot.js'));
+const freeRam = await import(join(repoDir, 'workers', 'darknet-free-ram.js'));
+const stasis = await import(join(repoDir, 'workers', 'darknet-stasis.js'));
 const minder = await import(join(repoDir, 'minder.js'));
 const { chooseKeepers } = await import(join(repoDir, 'lib', 'darknet.js'));
 const {
@@ -116,7 +116,7 @@ async function run(fake, script, host, args = [], loops = 1) {
 
 /** The args the crawler gave the copy it started on `host`. */
 function copyArgs(fake, host) {
-    return fake.world.execs.find((e) => e.file === 'darknet-crawler.js' && e.host === host && e.pid !== 0)?.args;
+    return fake.world.execs.find((e) => e.file === 'bin/darknet-crawler.js' && e.host === host && e.pid !== 0)?.args;
 }
 
 /** Home, then darkweb's copy, then home again to collect what it sent. */
@@ -669,13 +669,13 @@ async function minderLaunches({ programs = [], files = {} } = {}) {
 
     await assert.rejects(minder.main(ns), stop);
 
-    return runs.filter((script) => script !== 'refresh-network.js');
+    return runs.filter((script) => script !== 'bin/refresh-network.js');
 }
 
 test('minder launches the crawler only once DarkscapeNavigator.exe is on home and its darknet flag is on', async () => {
     assert.deepEqual(await minderLaunches(), [], 'no navigator');
 
-    assert.deepEqual(await minderLaunches({ programs: ['DarkscapeNavigator.exe'] }), ['darknet-crawler.js']);
+    assert.deepEqual(await minderLaunches({ programs: ['DarkscapeNavigator.exe'] }), ['bin/darknet-crawler.js']);
 
     assert.deepEqual(
         await minderLaunches({

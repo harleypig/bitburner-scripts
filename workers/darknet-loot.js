@@ -3,10 +3,10 @@
 // --no-storm-seed), and exits. darknet-crawler.js starts it when a cache or
 // a seed is there; it holds openCache's RAM only while it runs. Freeing
 // blocked RAM is darknet-free-ram.js's.
-import { DEFAULT_REPORT_PORT } from './data/darknet.js';
-import { CACHE_EXTENSION } from './data/game.js';
-import { getConfiguration } from './helpers.js';
-import { sendReport } from './lib/darknet.js';
+import { DEFAULT_REPORT_PORT } from '../data/darknet.js';
+import { CACHE_EXTENSION } from '../data/game.js';
+import { getConfiguration } from '../helpers.js';
+import { sendReport } from '../lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [

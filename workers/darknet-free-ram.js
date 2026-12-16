@@ -3,9 +3,9 @@
 // fit, on the blocked server itself or on a neighbour of it; each call frees
 // more with more threads (src/DarkNet/effects/ramblock.ts). It holds only
 // memoryReallocation, so one thread fits beside the crawler.
-import { DEFAULT_REPORT_PORT } from './data/darknet.js';
-import { getConfiguration } from './helpers.js';
-import { sendReport } from './lib/darknet.js';
+import { DEFAULT_REPORT_PORT } from '../data/darknet.js';
+import { getConfiguration } from '../helpers.js';
+import { sendReport } from '../lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [

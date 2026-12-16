@@ -16,12 +16,12 @@ import { scriptFiles } from './lib/scripts.mjs';
 // smallest darknet server has 16 GB and up to 1 GB of it blocked
 // (src/DarkNet/effects/ramblock.ts getRamBlock).
 const RAM_BUDGET = {
-    'darknet-crawler.js': 6,
-    'darknet-loot.js': 4.05,
-    'darknet-free-ram.js': 2.6,
-    'darknet-phish.js': 3.6,
-    'darknet-stasis.js': 13.65,
-    'darknet-migrate.js': 5.6,
+    'bin/darknet-crawler.js': 6,
+    'workers/darknet-loot.js': 4.05,
+    'workers/darknet-free-ram.js': 2.6,
+    'workers/darknet-phish.js': 3.6,
+    'workers/darknet-stasis.js': 13.65,
+    'workers/darknet-migrate.js': 5.6,
 };
 
 const SMALLEST_SERVER_RAM = 16;
@@ -47,7 +47,10 @@ function sourceWithImports(script, seen = new Set()) {
     seen.add(script);
 
     const code = readFileSync(join(repoDir, script), 'utf8');
-    const imports = [...code.matchAll(/from\s+'\.\/([^']+)'/g)].map(([, path]) => join(dirname(script), path));
+    // Comment lines skipped: lib/darknet.js quotes an import in one.
+    const imports = [...code.matchAll(/^(?!\s*(?:\/\/|\/?\*))[^\n]*?\bfrom\s+'(\.\.?\/[^']+)'/gm)].map(([, path]) =>
+        join(dirname(script), path),
+    );
 
     return [code, ...imports.map((path) => sourceWithImports(path, seen))].join('\n');
 }
@@ -67,7 +70,8 @@ for (const script of Object.keys(RAM_BUDGET)) {
 
 test('the crawler, the looter and one phishing thread fit the smallest darknet server', () => {
     const unblocked = SMALLEST_SERVER_RAM - SMALLEST_SERVER_MAX_BLOCK;
-    const total = measured['darknet-crawler.js'] + measured['darknet-loot.js'] + measured['darknet-phish.js'];
+    const total =
+        measured['bin/darknet-crawler.js'] + measured['workers/darknet-loot.js'] + measured['workers/darknet-phish.js'];
 
     assert.ok(total <= unblocked, `${total} GB needed, ${unblocked} GB unblocked`);
 });

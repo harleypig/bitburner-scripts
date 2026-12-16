@@ -9,7 +9,7 @@ import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
 const { backdoorWanted, launchDueServices, main, services } = await import(join(repoDir, 'minder.js'));
-const refresher = await import(join(repoDir, 'refresh-network.js'));
+const refresher = await import(join(repoDir, 'bin', 'refresh-network.js'));
 const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
 
 const stop = new Error('stop the minder loop');
@@ -160,7 +160,7 @@ async function runMinder({
         isRunning: () => false,
         run: (script, ...rest) => {
             runs.push([script, ...rest]);
-            if (script !== 'refresh-network.js') return 9;
+            if (script !== 'bin/refresh-network.js') return 9;
             if (refresherFails) return 0;
             refreshes++;
             refresher.main(ns);
@@ -246,7 +246,7 @@ test('a snapshot that goes missing is refreshed', async () => {
 test('a refresher that cannot launch is reported, and the loop goes on', async () => {
     const { terminal, sleeps, snapshot } = await runMinder({ refresherFails: true });
 
-    assert.match(terminal[0], /^WARNING: Could not launch refresh-network\.js/);
+    assert.match(terminal[0], /^WARNING: Could not launch bin\/refresh-network\.js/);
     assert.equal(snapshot, null);
     assert.deepEqual(sleeps, [2500]);
 });
@@ -270,6 +270,6 @@ test('the backdoor service wants to run only when the snapshot has a target', ()
     assert.equal(wants(snapshotWith([home, ready]), 49), false);
     assert.equal(wants(snapshotWith([home, { ...ready, backdoored: true }]), 99), false);
     assert.equal(wants({}, 99), false);
-    assert.equal(services[0].script, 'auto-backdoor.js');
+    assert.equal(services[0].script, 'workers/auto-backdoor.js');
     assert.equal(services[0].shouldRun, backdoorWanted);
 });

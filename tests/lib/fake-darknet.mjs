@@ -111,7 +111,7 @@ export function fakeDarknet(servers, { files = {}, homePrograms = [], ram = {}, 
      * @param {number} [hooks.loops] the sleep that ends the run
      * @param {string} [hooks.script]
      */
-    const nsFor = (host, args = [], { loops = 1, script = 'darknet-crawler.js' } = {}) => {
+    const nsFor = (host, args = [], { loops = 1, script = 'bin/darknet-crawler.js' } = {}) => {
         const pid = world.nextPid++;
         const printed = [];
         let sleeps = 0;

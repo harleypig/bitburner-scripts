@@ -12,10 +12,10 @@ import {
     NETMAP_WIDTH,
     ROOTED_COLOUR,
     UNROOTED_COLOUR,
-} from './data/settings.js';
-import { getConfiguration } from './helpers.js';
-import { canBackdoor, readSnapshot } from './lib/snapshot.js';
-import { typeCommand } from './lib/terminal.js';
+} from '../data/settings.js';
+import { getConfiguration } from '../helpers.js';
+import { canBackdoor, readSnapshot } from '../lib/snapshot.js';
+import { typeCommand } from '../lib/terminal.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
@@ -44,7 +44,7 @@ export function autocomplete(data) {
 /**
  * Where an unrooted server stands: crackable now, or how many more port
  * openers it needs. A rooted one shows its colour instead of a word.
- * @param {import('./lib/snapshot.js').ServerRecord} server
+ * @param {import('../lib/snapshot.js').ServerRecord} server
  * @param {number} openerCount
  * @returns {string | null} null when rooted
  */
@@ -60,7 +60,7 @@ export function rootStatus(server, openerCount) {
 /**
  * The tree as rows, home first and each server under its parent, drawn and
  * ordered the way scan.js draws and orders it.
- * @param {import('./lib/snapshot.js').Snapshot} snapshot
+ * @param {import('../lib/snapshot.js').Snapshot} snapshot
  * @param {number} hackLevel the player's current hacking level
  * @returns {Row[]}
  */
@@ -210,7 +210,7 @@ export async function main(ns) {
         ns.clearLog();
 
         if (snapshot === null) {
-            ns.print('There is no network snapshot yet. Run minder.js, or refresh-network.js.');
+            ns.print('There is no network snapshot yet. Run minder.js, or bin/refresh-network.js.');
         } else {
             const ageSeconds = Math.round((Date.now() - snapshot.takenAt) / 1000);
 

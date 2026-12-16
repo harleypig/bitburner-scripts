@@ -1,5 +1,5 @@
-// Drives delete-scripts.js under Node with a fake `ns` holding a fake home
-// server, to check which files it deletes and when it asks first.
+// Drives tools/delete-scripts.js under Node with a fake `ns` holding a fake
+// home server, to check which files it deletes and when it asks first.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,7 +9,7 @@ import { repoDir } from './lib/game-source.mjs';
 const homeFiles = [
     'BruteSSH.exe',
     'daemon.js',
-    'delete-scripts.js',
+    'tools/delete-scripts.js',
     'git-pull.js',
     'helpers.js',
     'hackers-starting-handbook.lit',
@@ -21,15 +21,15 @@ const homeFiles = [
 ];
 
 /**
- * Runs delete-scripts.js's main against a fake home server.
+ * Runs tools/delete-scripts.js's main against a fake home server.
  * @param {object} opts
  * @param {string[]} [opts.args] command line flags
  * @param {boolean} [opts.answer] what the confirmation prompt returns
  * @param {string[]} [opts.refuse] files the fake `rm` fails to remove
- * @param {string[]} [opts.running] scripts running besides delete-scripts.js
+ * @param {string[]} [opts.running] scripts running besides tools/delete-scripts.js
  */
 async function runDeleteScripts({ args = [], answer = true, refuse = [], running = [] } = {}) {
-    const { main } = await import(join(repoDir, 'delete-scripts.js'));
+    const { main } = await import(join(repoDir, 'tools', 'delete-scripts.js'));
     const files = new Set(homeFiles);
     const prompts = [];
     const printed = [];
@@ -39,13 +39,13 @@ async function runDeleteScripts({ args = [], answer = true, refuse = [], running
             for (const arg of args) opts[arg.replace(/^--/, '')] = true;
             return opts;
         },
-        getScriptName: () => 'delete-scripts.js',
+        getScriptName: () => 'tools/delete-scripts.js',
         ls: (host) => {
             assert.equal(host, 'home');
             return [...files].sort();
         },
         ps: () =>
-            ['delete-scripts.js', ...running].map((filename, i) => ({
+            ['tools/delete-scripts.js', ...running].map((filename, i) => ({
                 filename,
                 threads: 1,
                 args: [],
@@ -74,7 +74,7 @@ test('root scripts are removed and everything else is kept', async () => {
     const { removed, printed } = await runDeleteScripts();
 
     assert.deepEqual(removed, ['daemon.js', 'helpers.js', 'old.script', 'stats.js']);
-    assert.match(printed.at(-1), /Deleted 4 script\(s\), kept 6 file\(s\)/);
+    assert.match(printed.at(-1), /Deleted 4 script\(s\), kept 5 file\(s\)/);
 });
 
 test('answering no removes nothing', async () => {
@@ -107,7 +107,7 @@ test('a file that fails to delete is reported and the rest still go', async () =
         printed.find((line) => line.startsWith('WARNING:')),
         /helpers\.js/,
     );
-    assert.match(printed.at(-1), /Deleted 3 script\(s\), kept 7 file\(s\)/);
+    assert.match(printed.at(-1), /Deleted 3 script\(s\), kept 6 file\(s\)/);
 });
 
 test('a running script is reported as running and the rest still go', async () => {
