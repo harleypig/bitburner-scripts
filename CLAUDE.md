@@ -125,12 +125,19 @@ What the tests check, most of it against the game's own source:
   and matches the game's source. Also checks that `CRAWLER_FILES` lists
   every darknet script and every file they import.
 - **Script RAM** (`script-ram.test.mjs`): the game's own RAM calculator
-  measures each darknet script, and the test fails when one costs more than
-  its budget in the test; raising a budget is a decision. The calculator
-  charges by name, so the test also fails when an identifier that is not an
-  `ns` call matches an `ns` function: rename it. It also runs the
-  calculator over every script and fails on any it cannot measure, since
-  the game will not run such a script.
+  measures each script of ours (`minder.js` and the scripts in `bin/`,
+  `workers/` and `tools/`), and the test fails when one costs more than its
+  budget in the test, or has no budget; each budget is pinned at the
+  script's cost now, and raising one is a decision. The calculator charges
+  by name, so the test also fails when an identifier that is not an `ns`
+  call matches an `ns` function: rename it. A further check fails if that
+  one stops following imports and would pass on nothing. It also runs the
+  calculator over every script, upstream's included, and fails on any it
+  cannot measure, since the game will not run such a script.
+- **Aliases** (`aliases.test.mjs`): every line of `data/aliases.js` runs a
+  script that exists, and `minder.js` and every script in `bin/` and
+  `tools/` has a line. What `tools/set-aliases.js` types is read back with
+  the game's own Terminal parser, under a fake `ns` and Terminal.
 - **Fix-config scope** (`fix-config-scope.test.mjs`): every script is sorted
   into ours or upstream's by `biome.json`'s upstream override, and the test
   fails when one of ours is missing from the fix config's `files` pattern
@@ -138,8 +145,8 @@ What the tests check, most of it against the game's own source:
   script matches it (the fix config would rewrite it).
 
 Not tested: anything that needs a running game. That covers what an API
-call returns, script orchestration, timing, and RAM use other than the
-darknet scripts' static cost. A passing run does not show that a script
+call returns, script orchestration, timing, and RAM use other than our
+scripts' static cost. A passing run does not show that a script
 works in the game.
 
 ## Pre-commit
@@ -153,8 +160,8 @@ Docker.
 `.pre-commit-config-fix.yaml` holds the hooks that modify files (whitespace
 fixes, Biome formatting and safe lint fixes, markdownlint and spelling
 fixes). It only ever touches our own files, never upstream's: the tests,
-the config files, `CLAUDE.md` and our own scripts. It is never installed;
-run it by hand:
+the config files, `CLAUDE.md`, `docs/` and our own scripts. It is never
+installed; run it by hand:
 
 ```bash
 pre-commit run --config .pre-commit-config-fix.yaml --files <file>...
