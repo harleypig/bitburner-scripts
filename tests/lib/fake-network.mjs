@@ -2,7 +2,28 @@
 // scripts make against them, with the game's own rules as of 3.0.2: an
 // opener or nuke only works if its program is on home, nuke needs enough
 // open ports, the per-server getters that take a normal server throw for a
-// hacknet server, and reading a missing file returns ''.
+// hacknet server, and reading a missing file returns ''. ns.enums.ProgramName
+// is the game's own enum, read from its source.
+import { build } from 'esbuild';
+
+import { gameSourceDir } from './game-source.mjs';
+
+/** The game's CompletedProgramName, which ns.enums.ProgramName is at runtime. */
+async function loadProgramName() {
+    const result = await build({
+        entryPoints: [`${gameSourceDir()}/src/Programs/Enums.ts`],
+        bundle: true,
+        format: 'esm',
+        platform: 'node',
+        write: false,
+        logLevel: 'silent',
+    });
+    const bundle = Buffer.from(result.outputFiles[0].contents).toString('base64');
+
+    return (await import(`data:text/javascript;base64,${bundle}`)).CompletedProgramName;
+}
+
+const ProgramName = await loadProgramName();
 
 /**
  * @typedef {object} FakeHost
@@ -43,6 +64,7 @@ export function fakeNetwork(hosts, programs = ['NUKE.exe'], { hackLevel = 1, fil
     };
 
     const ns = {
+        enums: { ProgramName },
         scan: (host) => hosts[host].links,
         hasRootAccess: (host) => Boolean(hosts[host].rooted),
         getServerMaxRam: (host) => hosts[host].maxRam ?? 0,
