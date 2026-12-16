@@ -1,14 +1,10 @@
 // Backdoors one server by typing into the Terminal, then asks minder.js to
 // refresh the snapshot. Unofficial: it takes over the Terminal and works
 // only while the Terminal is showing; otherwise it does nothing.
+import { BACKDOOR_TIME_SHARE } from './data/game.js';
+import { BACKDOOR_MARGIN_MS, BACKDOOR_POLL_MS } from './data/settings.js';
 import { backdoorTargets, readSnapshot, requestRefresh } from './lib/snapshot.js';
 import { terminalState, typeCommand } from './lib/terminal.js';
-
-const POLL_MS = 250;
-
-// A backdoor takes a quarter of the hack time
-// (src/Terminal/commands/backdoor.ts); the margin covers the connects.
-const MARGIN_MS = 5000;
 
 /** @param {NS} ns */
 export async function main(ns) {
@@ -20,7 +16,7 @@ export async function main(ns) {
 
     if (!target) return ns.print('INFO: No server is ready for a backdoor.');
 
-    const waitMs = ns.getHackTime(target.hostname) / 4 + MARGIN_MS;
+    const waitMs = ns.getHackTime(target.hostname) * BACKDOOR_TIME_SHARE + BACKDOOR_MARGIN_MS;
 
     // The game runs `a;b;c` in order, each command waiting for the one before,
     // and drops the rest if one is cancelled, so `home` never interrupts it.
@@ -34,8 +30,8 @@ export async function main(ns) {
     let waited = 0;
 
     do {
-        await ns.sleep(POLL_MS);
-        waited += POLL_MS;
+        await ns.sleep(BACKDOOR_POLL_MS);
+        waited += BACKDOOR_POLL_MS;
     } while (terminalState() !== 'idle' && waited < waitMs);
 
     requestRefresh(ns);

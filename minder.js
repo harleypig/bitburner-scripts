@@ -3,8 +3,17 @@
 // refresh-network.js writes, so it pays for no scanning of its own. Each loop
 // it roots whatever the owned port openers can now open and launches any
 // service that is due.
+import { CRAWLER_SCRIPT } from './data/darknet.js';
+import {
+    AUTO_BACKDOOR_SCRIPT,
+    BACKDOOR_RETRY_MS,
+    DARKNET_RETRY_MS,
+    MINDER_INTERVAL_MS,
+    MINDER_LAUNCHES_DARKNET,
+    REFRESH_POLL_MS,
+    REFRESHER_SCRIPT,
+} from './data/settings.js';
 import { getConfiguration, log } from './helpers.js';
-import { CRAWLER_SCRIPT, DARKSCAPE_NAVIGATOR } from './lib/darknet.js';
 import {
     backdoorTargets,
     crackFromSnapshot,
@@ -14,18 +23,13 @@ import {
     writeSnapshot,
 } from './lib/snapshot.js';
 
-const REFRESHER = 'refresh-network.js';
-
-/** Least time between two launches of the darknet crawler, should it exit. */
-export const DARKNET_RETRY_MS = 30000;
-
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
-    ['interval', 10000], // Milliseconds between loops
+    ['interval', MINDER_INTERVAL_MS], // Milliseconds between loops
     // Launch darknet-crawler.js once DarkscapeNavigator.exe is on home. A
     // boolean flag cannot be switched off from the command line; set
     // "darknet": false in minder.js.config.txt to keep the crawler off.
-    ['darknet', true],
+    ['darknet', MINDER_LAUNCHES_DARKNET],
 ];
 
 /**
@@ -61,12 +65,12 @@ export function darknetReachable(ns) {
     // or with its source file (hasDarknetAccess in darknetAuthUtils.ts), and
     // Singularity can buy the program. Prefer those routes once the owner
     // has them; until then only the program on home counts.
-    return ns.fileExists(DARKSCAPE_NAVIGATOR, 'home');
+    return ns.fileExists(ns.enums.ProgramName.darkscape, 'home');
 }
 
 /** @type {Service[]} */
 export const services = [
-    { script: 'auto-backdoor.js', args: [], intervalMs: 30000, shouldRun: backdoorWanted },
+    { script: AUTO_BACKDOOR_SCRIPT, args: [], intervalMs: BACKDOOR_RETRY_MS, shouldRun: backdoorWanted },
     { script: CRAWLER_SCRIPT, args: [], intervalMs: DARKNET_RETRY_MS, shouldRun: darknetReachable },
 ];
 
@@ -111,14 +115,14 @@ export function launchDueServices(ns, table, lastAttempt, now) {
  * @param {NS} ns
  */
 async function refreshSnapshot(ns) {
-    const pid = ns.run(REFRESHER);
+    const pid = ns.run(REFRESHER_SCRIPT);
 
     if (pid === 0) {
-        log(ns, `WARNING: Could not launch ${REFRESHER} to refresh the network snapshot.`, true);
+        log(ns, `WARNING: Could not launch ${REFRESHER_SCRIPT} to refresh the network snapshot.`, true);
         return;
     }
 
-    while (ns.isRunning(pid)) await ns.sleep(100);
+    while (ns.isRunning(pid)) await ns.sleep(REFRESH_POLL_MS);
 }
 
 //----------------------------------------------------------------------------

@@ -1,3 +1,6 @@
+import { SCRIPT_EXTENSIONS } from './data/game.js';
+import { KEPT_SCRIPTS } from './data/settings.js';
+
 /** @type {[string, boolean][]} */
 const argsSchema = [
     ['yes', false], // Delete without asking for confirmation first
@@ -14,14 +17,12 @@ export function autocomplete(data, args) {
  * are left alone. **/
 export async function main(ns) {
     const options = ns.flags(argsSchema);
-    // The game's own list of script extensions, as of game version 3.0.2.
-    const scriptExtensions = ['.js', '.jsx', '.ts', '.tsx', '.script'];
-    // git-pull.js stays so the scripts can be downloaded again; this script
-    // stays because the game refuses to remove a script while it runs.
-    const keep = ['git-pull.js', ns.getScriptName()];
+    // This script stays because the game refuses to remove a script while
+    // it runs.
+    const keep = [...KEPT_SCRIPTS, ns.getScriptName()];
     const rootFiles = ns.ls('home').filter((file) => !file.includes('/'));
     const targets = rootFiles.filter(
-        (file) => scriptExtensions.some((ext) => file.endsWith(ext)) && !keep.includes(file),
+        (file) => SCRIPT_EXTENSIONS.some((ext) => file.endsWith(ext)) && !keep.includes(file),
     );
 
     if (targets.length === 0) return ns.tprint('INFO: There are no scripts to delete in the root folder.');

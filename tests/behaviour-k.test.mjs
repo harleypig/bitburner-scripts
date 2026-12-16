@@ -10,7 +10,7 @@ import { repoDir } from './lib/game-source.mjs';
 
 const { backdoorWanted, launchDueServices, main, services } = await import(join(repoDir, 'minder.js'));
 const refresher = await import(join(repoDir, 'refresh-network.js'));
-const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'lib', 'snapshot.js'));
+const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
 
 const stop = new Error('stop the minder loop');
 

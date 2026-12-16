@@ -11,7 +11,7 @@ import { repoDir } from './lib/game-source.mjs';
 
 const { draw, networkRows, rootStatus } = await import(join(repoDir, 'netmap.js'));
 const autoBackdoor = await import(join(repoDir, 'auto-backdoor.js'));
-const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'lib', 'snapshot.js'));
+const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
 const { terminalState, typeCommand } = await import(join(repoDir, 'lib', 'terminal.js'));
 
 /**

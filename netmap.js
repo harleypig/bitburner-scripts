@@ -1,23 +1,26 @@
 // Draws the network tree from the snapshot in its own log window and redraws
 // it on an interval. Clicking a name types its connect route into the
 // Terminal; a [backdoor] link types the route and `backdoor`.
+import {
+    BACKDOOR_COLOUR,
+    LEVEL_COLOUR,
+    LOCKED_BACKDOOR_COLOUR,
+    NETMAP_HEIGHT,
+    NETMAP_INTERVAL_MS,
+    NETMAP_RIGHT_GAP,
+    NETMAP_TOP,
+    NETMAP_WIDTH,
+    ROOTED_COLOUR,
+    UNROOTED_COLOUR,
+} from './data/settings.js';
 import { getConfiguration } from './helpers.js';
 import { canBackdoor, readSnapshot } from './lib/snapshot.js';
 import { typeCommand } from './lib/terminal.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
-    ['interval', 2000], // Milliseconds between redraws
+    ['interval', NETMAP_INTERVAL_MS], // Milliseconds between redraws
 ];
-
-const WINDOW_WIDTH = 640;
-const WINDOW_HEIGHT = 520;
-
-const ROOTED_COLOUR = '#6f3';
-const UNROOTED_COLOUR = '#080';
-const BACKDOOR_COLOUR = '#0ff';
-const LOCKED_BACKDOOR_COLOUR = '#666';
-const LEVEL_COLOUR = 'red';
 
 /**
  * One line of the tree.
@@ -198,8 +201,8 @@ export async function main(ns) {
 
     const [screenWidth] = ns.ui.windowSize();
 
-    ns.ui.resizeTail(WINDOW_WIDTH, WINDOW_HEIGHT);
-    ns.ui.moveTail(Math.max(0, screenWidth - WINDOW_WIDTH - 20), 40);
+    ns.ui.resizeTail(NETMAP_WIDTH, NETMAP_HEIGHT);
+    ns.ui.moveTail(Math.max(0, screenWidth - NETMAP_WIDTH - NETMAP_RIGHT_GAP), NETMAP_TOP);
 
     while (true) {
         const snapshot = readSnapshot(ns);
