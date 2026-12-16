@@ -26,11 +26,22 @@ and `fix-config-scope.test.mjs` fails if the fix config would rewrite one.
 There is no second orchestrator beside it, as upstream has with
 `autopilot.js` and `daemon.js`.
 
-Scripts meant to be run by hand, in `bin/` and `tools/`, each get a
-suggested terminal alias. The list, and a tool that sets the aliases, are
-tracked in [issue 31][aliases].
+`minder.js` and every script in `bin/` and `tools/`, the ones a person runs
+by hand, each have a suggested Terminal alias. The list is
+`data/aliases.js`, one line per alias giving its name, its command and what
+it is for, and it is written down nowhere else. To set them all, type
+`run /tools/set-aliases.js` in an idle Terminal connected to home. It
+overwrites an alias of the same name and never removes one, so an alias
+dropped from the list stays until `unalias` removes it.
 
-Checked by: nothing.
+Why: the tool and the test read the one list, so there is no second copy
+to drift. Each command is `run` with the script's path from the root, so
+an alias works from any directory and passes its arguments on.
+
+Checked by: `aliases.test.mjs`, which fails when a line names a script
+that does not exist or one that needs no alias, and when one of those
+scripts has no line. It also reads what the tool types with the game's own
+Terminal parser.
 
 ## Our code lives in folders
 
@@ -52,6 +63,17 @@ Checked by: `biome.json` and `.pre-commit-config-fix.yaml` name these
 folders and `minder.js` as ours, so a script of ours outside them is
 treated as upstream's: never formatted, and linted with warnings only.
 `fix-config-scope.test.mjs` fails when the two configs disagree.
+
+Our scripts work only when installed at the root of home. `minder.js` and
+the darknet crawler name each script by its path from the root, such as
+`bin/refresh-network.js`, and pass that to `ns.run` or `ns.exec` as it is,
+so after `git-pull.js --subfolder` they start nothing. Upstream's
+`daemon.js` does work there, through `getFilePath` in `helpers.js`.
+
+Why: `git-pull.js` installs at the root unless told otherwise, and a
+subfolder install would need every script path routed through a helper.
+
+Checked by: nothing.
 
 ## Our scripts need not mirror upstream's
 
@@ -83,6 +105,7 @@ Our data modules:
 |---|---|
 | `data/game.js`, `data/game-passwords.js` | game facts |
 | `data/darknet.js` | the darknet scripts' own values |
+| `data/aliases.js` | the suggested Terminal aliases |
 | `data/settings.js` | every other value of ours |
 
 `data/darknet.js` is in `CRAWLER_FILES`, so the crawler copies it to every
@@ -129,14 +152,23 @@ follows from them for our code:
   imports the library.
 - **Workers run with many threads stay tiny and separate**, since every GB
   is paid once per thread.
+- **A manager run as one thread may be compact** and gather related work in
+  one file, since its cost is paid once.
 - **An expensive call needed rarely goes in a short-lived script** that
   makes the call and exits, so the long-running caller never pays for it.
+  `bin/refresh-network.js` holds `getServer`'s 2 GB only while it writes
+  the network snapshot. Upstream's `getNsDataThroughFile` in `helpers.js`
+  does the same for any call: it writes the call into a temporary script,
+  runs it with `ns.run`, and reads the result back from a file under
+  `Temp/`.
 
-Checked by: `script-ram.test.mjs`, for the darknet scripts only. It holds
-each to a RAM budget, and fails when an identifier in one of them, or in
-what it imports, matches an `ns` function the script never calls. Nothing
-checks the other scripts' RAM, or where `ns` calls and top-level code sit.
+Checked by: `script-ram.test.mjs`. It holds every script of ours,
+`minder.js` and the scripts in `bin/`, `workers/` and `tools/`, to a RAM
+budget pinned at what it costs now, and fails for a script with no budget.
+It fails when an identifier in a script, or in what it imports, matches an
+`ns` function the script never calls, and when the crawler, the looter and
+one phishing thread no longer fit the smallest darknet server. Nothing
+checks where `ns` calls and top-level code sit.
 
 [whose]: systems.md#whose-scripts-serve-each-system
 [ram]: systems.md#how-the-game-charges-script-ram
-[aliases]: https://github.com/harleypig/bitburner-scripts/issues/31
