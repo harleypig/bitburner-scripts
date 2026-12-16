@@ -1,31 +1,51 @@
-// Measures the darknet scripts' static RAM with the game's own calculator,
-// so RAM is checked rather than estimated. The calculator charges by name:
+// Measures our scripts' static RAM with the game's own calculator, so RAM
+// is checked rather than estimated. The calculator charges by name:
 // any identifier that matches an ns function anywhere in the API (a local
 // function called `attempt` is ns.codingcontract.attempt, 10 GB) is
 // charged, so a rename can cost or save gigabytes.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { dirname, join, relative, sep } from 'node:path';
 import { test } from 'node:test';
 
 import { scriptRam } from './lib/game-ram.mjs';
 import { repoDir } from './lib/game-source.mjs';
 import { scriptFiles } from './lib/scripts.mjs';
 
-// GB one thread of each script may cost. Raising one is a decision: the
-// smallest darknet server has 16 GB and up to 1 GB of it blocked
-// (src/DarkNet/effects/ramblock.ts getRamBlock).
+// GB one thread of each of our scripts may cost, each pinned at what it
+// costs now: lower one when a change saves RAM. Raising one is a decision,
+// and for the darknet scripts a constrained one: the smallest darknet server
+// has 16 GB and up to 1 GB of it blocked (src/DarkNet/effects/ramblock.ts
+// getRamBlock).
 const RAM_BUDGET = {
+    'minder.js': 3.15,
     'bin/darknet-crawler.js': 6,
+    'bin/netmap.js': 1.65,
+    'bin/refresh-network.js': 3.9,
+    'workers/auto-backdoor.js': 1.7,
     'workers/darknet-loot.js': 4.05,
     'workers/darknet-free-ram.js': 2.6,
     'workers/darknet-phish.js': 3.6,
     'workers/darknet-stasis.js': 13.65,
     'workers/darknet-migrate.js': 5.6,
+    'tools/delete-scripts.js': 2.6,
 };
+
+// Our scripts are minder.js and every script in these folders; lib/ and
+// data/ hold modules, which are measured through the scripts importing them.
+const OWN_SCRIPT_FOLDERS = ['bin', 'workers', 'tools'];
 
 const SMALLEST_SERVER_RAM = 16;
 const SMALLEST_SERVER_MAX_BLOCK = 1;
+
+const ownScripts = scriptFiles()
+    .map((file) => relative(repoDir, file).split(sep).join('/'))
+    .filter((path) => path === 'minder.js' || OWN_SCRIPT_FOLDERS.includes(path.split('/')[0]));
+
+test('our scripts are found, and each has a RAM budget and each budget a script', () => {
+    assert.ok(ownScripts.includes('minder.js'), 'minder.js was not found');
+    assert.deepEqual(ownScripts.toSorted(), Object.keys(RAM_BUDGET).toSorted());
+});
 
 const measured = {};
 
