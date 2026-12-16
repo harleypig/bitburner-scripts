@@ -64,7 +64,13 @@ export const LEVEL_COLOUR = 'red';
 // tools/delete-scripts.js
 
 /**
- * Root scripts it never deletes: git-pull.js, so the scripts can be
- * downloaded again. It also keeps itself, whatever its name.
+ * Scripts it never deletes: git-pull.js, so the scripts can be downloaded
+ * again. It also keeps itself, whatever its name.
  */
 export const KEPT_SCRIPTS = ['git-pull.js'];
+
+/**
+ * Folders whose scripts it never deletes: Temp/ holds the files and
+ * temporary scripts that running scripts write and use.
+ */
+export const KEPT_FOLDERS = ['Temp/'];

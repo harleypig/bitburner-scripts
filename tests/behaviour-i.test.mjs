@@ -17,7 +17,27 @@ const homeFiles = [
     'contract-123.cct',
     'reserve.txt',
     'stats.js',
+    'Remote/hack-target.js',
     'Tasks/x.js',
+    'Temp/run.js',
+    'Temp/network-snapshot.txt',
+    'bin/netmap.js',
+    'data/game.js',
+    'data/notes.txt',
+    'lib/snapshot.js',
+];
+
+// What a run that deletes everything it may leaves behind, and removes.
+const deletable = [
+    'daemon.js',
+    'helpers.js',
+    'old.script',
+    'stats.js',
+    'Remote/hack-target.js',
+    'Tasks/x.js',
+    'bin/netmap.js',
+    'data/game.js',
+    'lib/snapshot.js',
 ];
 
 /**
@@ -70,17 +90,42 @@ async function runDeleteScripts({ args = [], answer = true, refuse = [], running
     return { removed: homeFiles.filter((f) => !files.has(f)), prompts, printed };
 }
 
-test('root scripts are removed and everything else is kept', async () => {
+const sorted = (list) => [...list].sort();
+
+test('scripts in every folder but Temp/ are removed and everything else is kept', async () => {
     const { removed, printed } = await runDeleteScripts();
 
-    assert.deepEqual(removed, ['daemon.js', 'helpers.js', 'old.script', 'stats.js']);
-    assert.match(printed.at(-1), /Deleted 4 script\(s\), kept 5 file\(s\)/);
+    assert.deepEqual(sorted(removed), sorted(deletable));
+    assert.match(printed.at(-1), /Deleted 9 script\(s\), kept 9 file\(s\) on home/);
+});
+
+test('scripts under Temp/ are kept', async () => {
+    const { removed } = await runDeleteScripts();
+
+    assert.deepEqual(
+        removed.filter((file) => file.startsWith('Temp/')),
+        [],
+    );
+});
+
+test('git-pull.js and the running script itself are kept', async () => {
+    const { removed } = await runDeleteScripts();
+
+    assert.ok(!removed.includes('git-pull.js'));
+    assert.ok(!removed.includes('tools/delete-scripts.js'));
+});
+
+test('files in a folder that are not scripts are kept', async () => {
+    const { removed } = await runDeleteScripts();
+
+    assert.ok(!removed.includes('data/notes.txt'));
 });
 
 test('answering no removes nothing', async () => {
     const { removed, prompts, printed } = await runDeleteScripts({ answer: false });
 
     assert.equal(prompts.length, 1);
+    assert.match(prompts[0], /^Delete 9 script\(s\) from home\? Scripts in Temp\/ are kept\.$/);
     assert.deepEqual(removed, []);
     assert.match(printed.at(-1), /Nothing was deleted/);
 });
@@ -88,31 +133,39 @@ test('answering no removes nothing', async () => {
 test('the list shown before the question names every script that will go', async () => {
     const { printed } = await runDeleteScripts({ answer: false });
 
-    assert.match(printed[0], /These 4 script\(s\) will be deleted: daemon\.js, helpers\.js, old\.script, stats\.js$/);
+    assert.equal(printed[0], `These 9 script(s) will be deleted: ${sorted(deletable).join(', ')}`);
 });
 
 test('--yes deletes without asking', async () => {
     const { removed, prompts } = await runDeleteScripts({ args: ['--yes'] });
 
     assert.deepEqual(prompts, []);
-    assert.equal(removed.length, 4);
+    assert.equal(removed.length, 9);
 });
 
 test('a file that fails to delete is reported and the rest still go', async () => {
     const { removed, printed } = await runDeleteScripts({ refuse: ['helpers.js'] });
 
-    assert.deepEqual(removed, ['daemon.js', 'old.script', 'stats.js']);
+    assert.deepEqual(sorted(removed), sorted(deletable.filter((file) => file !== 'helpers.js')));
     assert.equal(printed.filter((line) => line.startsWith('WARNING:')).length, 1);
     assert.match(
         printed.find((line) => line.startsWith('WARNING:')),
         /helpers\.js/,
     );
-    assert.match(printed.at(-1), /Deleted 3 script\(s\), kept 6 file\(s\)/);
+    assert.match(printed.at(-1), /Deleted 8 script\(s\), kept 10 file\(s\)/);
 });
 
 test('a running script is reported as running and the rest still go', async () => {
     const { removed, printed } = await runDeleteScripts({ running: ['daemon.js'] });
 
-    assert.deepEqual(removed, ['helpers.js', 'old.script', 'stats.js']);
+    assert.deepEqual(sorted(removed), sorted(deletable.filter((file) => file !== 'daemon.js')));
     assert.ok(printed.includes('WARNING: Could not delete daemon.js: it is running.'));
+});
+
+test('a running script in a folder is reported as running and the rest still go', async () => {
+    const { removed, printed } = await runDeleteScripts({ running: ['bin/netmap.js'] });
+
+    assert.ok(!removed.includes('bin/netmap.js'));
+    assert.equal(removed.length, 8);
+    assert.ok(printed.includes('WARNING: Could not delete bin/netmap.js: it is running.'));
 });

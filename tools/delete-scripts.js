@@ -1,5 +1,5 @@
 import { SCRIPT_EXTENSIONS } from '../data/game.js';
-import { KEPT_SCRIPTS } from '../data/settings.js';
+import { KEPT_FOLDERS, KEPT_SCRIPTS } from '../data/settings.js';
 
 /** @type {[string, boolean][]} */
 const argsSchema = [
@@ -12,24 +12,31 @@ export function autocomplete(data, args) {
 }
 
 /** @param {NS} ns
- * Deletes every script in home's root folder. Scripts in subfolders, and
- * files that are not scripts (programs, text files, literature, contracts),
- * are left alone. **/
+ * Deletes every script on home outside the KEPT_FOLDERS folders, the
+ * opposite of git-pull.js. Files that are not scripts (programs, text files,
+ * literature, contracts) are left alone. **/
 export async function main(ns) {
     const options = ns.flags(argsSchema);
     // This script stays because the game refuses to remove a script while
     // it runs.
     const keep = [...KEPT_SCRIPTS, ns.getScriptName()];
-    const rootFiles = ns.ls('home').filter((file) => !file.includes('/'));
-    const targets = rootFiles.filter(
-        (file) => SCRIPT_EXTENSIONS.some((ext) => file.endsWith(ext)) && !keep.includes(file),
+    const files = ns.ls('home');
+    const targets = files.filter(
+        (file) =>
+            SCRIPT_EXTENSIONS.some((ext) => file.endsWith(ext)) &&
+            !keep.includes(file) &&
+            !KEPT_FOLDERS.some((folder) => file.startsWith(folder)),
     );
+    const keptFolders = KEPT_FOLDERS.join(', ');
 
-    if (targets.length === 0) return ns.tprint('INFO: There are no scripts to delete in the root folder.');
+    if (targets.length === 0) return ns.tprint(`INFO: There are no scripts to delete on home outside ${keptFolders}.`);
 
     ns.tprint(`These ${targets.length} script(s) will be deleted: ${targets.join(', ')}`);
 
-    if (!options.yes && !(await ns.prompt(`Delete ${targets.length} script(s) from the root folder of home?`)))
+    if (
+        !options.yes &&
+        !(await ns.prompt(`Delete ${targets.length} script(s) from home? Scripts in ${keptFolders} are kept.`))
+    )
         return ns.tprint('INFO: Nothing was deleted.');
 
     const running = ns.ps('home').map((proc) => proc.filename);
@@ -42,5 +49,5 @@ export async function main(ns) {
         else deleted++;
     }
 
-    ns.tprint(`INFO: Deleted ${deleted} script(s), kept ${rootFiles.length - deleted} file(s) in the root folder.`);
+    ns.tprint(`INFO: Deleted ${deleted} script(s), kept ${files.length - deleted} file(s) on home.`);
 }
