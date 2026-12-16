@@ -249,9 +249,11 @@ own, more compact ones that can be tuned from configs or command-line
 arguments, with no need to match upstream's files one for one. The status
 says how far each system has got:
 
-- **Ours**: every script for it is our own.
+- **Ours**: every script for it is our own, and none needs a file of
+  upstream's ([Our scripts need not mirror upstream's][mirror]).
 - **Upstream's**: every script for it is still upstream's.
-- **Mixed**: some of each.
+- **Mixed**: some of each, or every script is our own but one still
+  imports, launches or copies a file of upstream's.
 - **None**: no script uses the system for its own sake.
 
 A script is upstream's when it exists on the `main` branch, which mirrors
@@ -259,7 +261,8 @@ upstream. Our scripts are new files beside upstream's. Many of upstream's
 files carry our changes on this fork, mostly fixes, and stay upstream's;
 they are never reformatted, so pulls from upstream stay clean. To re-derive
 the table, `git ls-files '*.js'` lists the scripts and
-`git cat-file -e main:<path>` succeeds for upstream's;
+`git cat-file -e main:<path>` succeeds for upstream's, which also says
+whether a file a script of ours imports, launches or copies is upstream's;
 `git diff --name-only main...HEAD` lists the files we have changed.
 
 | System | Status | Ours | Upstream's |
@@ -282,7 +285,7 @@ the table, `git ls-files '*.js'` lists the scripts and
 | Corporation | None | | |
 | Stanek's Gift | Upstream's | | `stanek.js`, `stanek.js.create.js`, `optimize-stanek.js`, `optimize-stanek.js.og.js` |
 | IPvGO | Upstream's | | `go.js` |
-| Darknet | Ours | `bin/darknet-crawler.js`, `workers/darknet-loot.js`, `workers/darknet-free-ram.js`, `workers/darknet-stasis.js`, `workers/darknet-migrate.js`, `workers/darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js`, `data/darknet.js`, `data/game-passwords.js` | |
+| Darknet | Mixed | `bin/darknet-crawler.js`, `workers/darknet-loot.js`, `workers/darknet-free-ram.js`, `workers/darknet-stasis.js`, `workers/darknet-migrate.js`, `workers/darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js`, `data/darknet.js`, `data/game-passwords.js` | |
 | Infiltration | None | | |
 | Casino | Upstream's | | `casino.js` |
 
@@ -290,6 +293,12 @@ the table, `git ls-files '*.js'` lists the scripts and
 faction reputation gain, so it sits with player work rather than hacking.
 `daemon.js` is the hacking batcher and also starts most other systems'
 scripts.
+
+Darknet's scripts are all ours, but it reads Mixed: the crawler and every
+darknet worker but `workers/darknet-phish.js` import `getConfiguration` or
+`log` from upstream's `helpers.js`, and the crawler copies `helpers.js` to
+each darknet server it reaches. `minder.js` and `bin/netmap.js` import from
+`helpers.js` too.
 
 The systems marked None are still used inside other systems' scripts:
 
@@ -412,3 +421,4 @@ All paths are in the [game's source at tag `v3.0.2`][src].
 | Exploits given in the interface | `src/DevMenu.tsx`, `src/Locations/ui/SpecialLocation.tsx`, `src/Arcade/ui/BBCabinet.tsx`, `src/ui/Apr1.tsx` |
 
 [src]: https://github.com/bitburner-official/bitburner-src/tree/v3.0.2
+[mirror]: standards.md#our-scripts-need-not-mirror-upstreams

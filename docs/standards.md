@@ -89,8 +89,18 @@ of ours may do the work of several of upstream's, or none of upstream's may
 match it. Its behaviour can be tuned through its arguments or a config file
 (below).
 
+A system's scripts are ours only when they need no file of upstream's: no
+script of ours for it imports from one, launches one, or copies one to
+another server. Code worth keeping from an upstream file is copied into a
+file of ours, where it is ours like the rest; upstream's file stays as it
+is. [Whose scripts serve each system][whose] marks each system by this
+test.
+
 Why: the aim is code that is ours, more compact and cheaper in RAM than
-upstream's.
+upstream's. A script that still imports upstream's code changes whenever a
+pull from upstream changes that code.
+
+Checked by: nothing.
 
 ## No magic values
 

@@ -29,7 +29,9 @@ page holds no copy of it.
    game's source at tag `v3.0.2`, in the places the root `CLAUDE.md` names
    under *Game source and documentation*.
 2. **Read what upstream's script does**, as a description of behaviour
-   worth keeping. It is not a file to port.
+   worth keeping. It is not a file to port or to import from: code worth
+   keeping is copied into a file of ours
+   ([Our scripts need not mirror upstream's][mirror]).
 3. **Decide the shape under the RAM rules**: what is a one-thread manager,
    what is a worker run with many threads, and which expensive calls go in
    a short-lived script that makes them and exits
@@ -56,7 +58,9 @@ page holds no copy of it.
 
 - `minder.js` launches it, or it is a script a person runs by hand and has
   an alias.
-- Nothing of ours launches upstream's script for that system.
+- Its scripts need no file of upstream's: they launch none, import from
+  none and copy none to another server. Code copied from upstream into a
+  file of ours is ours ([Our scripts need not mirror upstream's][mirror]).
 - It has behaviour tests where it has logic, and a RAM budget.
 - It has been run in the game.
 - Its row in [Whose scripts serve each system][whose] reads Ours.
@@ -76,11 +80,18 @@ before the next one starts.
 
 ### Done so far
 
-The network snapshot and rooting, backdoors without Singularity, the
-network map, the darknet, the aliases, and removing our scripts from home.
+Ours: the network snapshot and rooting, backdoors without Singularity, the
+aliases, and removing our scripts from home.
+
+Built but not yet ours, because their scripts import `getConfiguration` or
+`log` from upstream's `helpers.js`: the network map, the darknet, and
+`minder.js` itself.
 
 ### Phase 1: core systems, no Source-File
 
+- **Arguments, the config file and logging**: our own replacement for
+  `getConfiguration` and `log`, which our scripts take from upstream's
+  `helpers.js`. Every system depends on it, so it comes first.
 - **The hacking batcher**: the hack, grow and weaken workers and the
   scheduler that runs them. It is the largest single piece and the main
   thing `daemon.js` does today. It uses `ns.formulas` once `Formulas.exe`
