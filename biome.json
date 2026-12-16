@@ -18,6 +18,7 @@
         {
             "includes": [
                 "**/*.js",
+                "!data/**/*.js",
                 "!lib/**/*.js",
                 "!auto-backdoor.js",
                 "!delete-scripts.js",
