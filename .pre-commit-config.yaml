@@ -39,11 +39,13 @@ repos:
         exclude: ^README\.md$
 
   # Spell check for our own files. Upstream's scripts and README carry about
-  # 160 misspellings that are left as upstream wrote them.
+  # 160 misspellings that are left as upstream wrote them. The hook's own
+  # args include --write-changes; these replace them, so it only reports.
   - repo: https://github.com/crate-ci/typos
     rev: 530a344fe896d73d3051f14d9985d10463c95fba # frozen: v1.53.0
     hooks:
       - id: typos
+        args: [--force-exclude]
         exclude: \.js$|^README\.md$|^tests/(package-lock|typecheck-baseline)\.json$
 
   - repo: local
