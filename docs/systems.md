@@ -267,7 +267,7 @@ labels:
 
 | Exploit | Done from | Trigger |
 |---|---|---|
-| <code>You&#114;eNotMeantToAccessThis</code> | Page | Open the developer menu, which release builds leave out of the sidebar. `dev-console.js` opens it. <!-- The entity in this row's name stops typos rewriting it. --> |
+| `YoureNotMeantToAccessThis` | Page | Open the developer menu, which release builds leave out of the sidebar. `dev-console.js` opens it. |
 | `UndocumentedFunctionCall` | Script | Call `ns.exploit()`. |
 | `Bypass` | Script | Call `ns.bypass(eval("document"))` from a script whose RAM cost is exactly the 1.6 GB base. Naming `document` outright adds 25 GB, so the reference has to be hidden from the RAM calculator, and the script can call nothing else that costs RAM. |
 | `RealityAlteration` | Script and Page | Call `ns.alterReality()` with the browser's debugger paused inside it, and set its local `x` to `true` before the `if (x)` check. The function's own code always leaves `x` false. |

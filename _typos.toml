@@ -1,0 +1,5 @@
+# typos settings for the files the typos hooks check.
+
+[default.extend-identifiers]
+# The game's own exploit name (src/Exploits/Exploit.ts), not a misspelling.
+YoureNotMeantToAccessThis = "YoureNotMeantToAccessThis"
