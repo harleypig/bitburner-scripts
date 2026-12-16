@@ -242,6 +242,119 @@ Entries that are not systems: Stats, Milestones, Documentation,
 Achievements and Options. A development build adds a Dev entry, which
 `dev-console.js` opens in a release build.
 
+## Whose scripts serve each system
+
+This repository is being made ours: upstream's scripts are replaced with our
+own, more compact ones that can be tuned from configs or command-line
+arguments, with no need to match upstream's files one for one. The status
+says how far each system has got:
+
+- **Ours**: every script for it is our own.
+- **Upstream's**: every script for it is still upstream's.
+- **Mixed**: some of each.
+- **None**: no script uses the system for its own sake.
+
+A script is upstream's when it exists on the `main` branch, which mirrors
+upstream. Our scripts are new files beside upstream's. Many of upstream's
+files carry our changes on this fork, mostly fixes, and stay upstream's;
+they are never reformatted, so pulls from upstream stay clean. To re-derive
+the table, `git ls-files '*.js'` lists the scripts and
+`git cat-file -e main:<path>` succeeds for upstream's;
+`git diff --name-only main...HEAD` lists the files we have changed.
+
+| System | Status | Ours | Upstream's |
+|---|---|---|---|
+| Hacking servers | Mixed | `auto-backdoor.js`, `netmap.js`, `refresh-network.js`, `lib/snapshot.js`, `lib/Server.js`, `lib/terminal.js` | `daemon.js`, `Remote/hack-target.js`, `Remote/grow-target.js`, `Remote/weak-target.js`, `Remote/manualhack-target.js`, `analyze-hack.js`, `scan.js`, `Tasks/crack-host.js`, `Tasks/backdoor-all-servers.js`, `Tasks/backdoor-all-servers.js.backdoor-one.js` |
+| Scripts and files, ports | Mixed | `delete-scripts.js` | `helpers.js`, `git-pull.js`, `sync-scripts.js`, `kill-all-scripts.js`, `cleanup.js`, `grep.js`, `run-command.js`, `Tasks/run-with-delay.js`, `Tasks/write-file.js` |
+| Programs | Upstream's | | `Tasks/tor-manager.js`, `Tasks/program-manager.js` |
+| Formulas | None | | |
+| Purchased servers | Upstream's | | `host-manager.js` |
+| Hacknet nodes and hash servers | Upstream's | | `hacknet-upgrade-manager.js`, `spend-hacknet-hashes.js` |
+| Coding contracts | Upstream's | | `Tasks/contractor.js`, `Tasks/contractor.js.solver.js` |
+| Player work | Upstream's | | `work-for-factions.js`, `crime.js`, `farm-intelligence.js`, `Remote/share.js` |
+| Augmentations | Upstream's | | `faction-manager.js`, `ascend.js` |
+| Grafting | None | | |
+| Travel and locations | None | | |
+| Stock market | Upstream's | | `stockmaster.js` |
+| Gangs | Upstream's | | `gangs.js` |
+| Sleeves | Upstream's | | `sleeve.js` |
+| Bladeburner | Upstream's | | `bladeburner.js` |
+| Corporation | None | | |
+| Stanek's Gift | Upstream's | | `stanek.js`, `stanek.js.create.js`, `optimize-stanek.js`, `optimize-stanek.js.og.js` |
+| IPvGO | Upstream's | | `go.js` |
+| Darknet | Ours | `darknet-crawler.js`, `darknet-loot.js`, `darknet-free-ram.js`, `darknet-stasis.js`, `darknet-migrate.js`, `darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js` | |
+| Infiltration | None | | |
+| Casino | Upstream's | | `casino.js` |
+
+`Remote/share.js` calls `ns.share`, which lends the RAM it runs on to
+faction reputation gain, so it sits with player work rather than hacking.
+`daemon.js` is the hacking batcher and also starts most other systems'
+scripts.
+
+The systems marked None are still used inside other systems' scripts:
+
+- **Formulas**: `analyze-hack.js`, `daemon.js` and
+  `hacknet-upgrade-manager.js` use `ns.formulas` when `Formulas.exe` is on
+  home.
+- **Grafting**: `autopilot.js` and `work-for-factions.js` check whether a
+  graft is under way so as not to interrupt it; nothing starts one.
+- **Travel**: `casino.js`, `daemon.js` and `work-for-factions.js` call
+  `ns.singularity.travelToCity`.
+- **Corporation** and **Infiltration**: no script uses either API.
+
+Scripts tied to no one system:
+
+| Group | Ours | Upstream's |
+|---|---|---|
+| Orchestrators, which start other scripts | `minder.js` | `autopilot.js` |
+| Home upgrades (Singularity; no row above) | | `Tasks/ram-manager.js` |
+| Display and tools | | `stats.js`, `reserve.js`, `dev-console.js`, `dump-ns-namespace.js` |
+
+## How the game charges script RAM
+
+The game works out a script's RAM from its code before the script runs
+(`src/Script/RamCalculations.ts`) and holds that much for the whole run.
+Each rule below was checked with the game's own calculator
+(`tests/lib/game-ram.mjs`):
+
+- **What is charged.** 1.6 GB, plus the cost of each distinct `ns`
+  function the code can reach, times the thread count. Length of code is
+  free, and a function called once costs the same as one called in a loop.
+  Naming `document` or `window` adds 25 GB each.
+- **Every branch counts.** The calculator cannot tell which branch will
+  run. A shared function that calls `ns.hack`, `ns.grow` or `ns.weaken`
+  depending on a parameter charges its importer for all three: 2.0 GB,
+  against 1.7 GB for a script that calls only `ns.hack`. Passing the `ns`
+  function in as an argument, as in `run(ns.hack, target)`, keeps the cost
+  with the caller, which names only the one it uses: 1.7 GB.
+- **Imports.** A named import charges what that function reaches. A
+  module's top-level code is charged to every script that imports it.
+  `import * as` charges what every function in the module reaches.
+- **By name, not by call.** Any identifier with the name of an `ns`
+  function costs that function's RAM, `ns` call or not. A library function
+  named `getResetInfo` adds 1 GB to a script that imports it; named
+  `readResetInfo`, it adds nothing.
+- **Free.** `ns.enums`, `ns.args`, and constants of our own.
+- **Singularity.** A Singularity function is charged 16 times its listed
+  cost with no Source-File 4 or with 4.1, outside BitNode-4, even though
+  calling it there throws: `ns.singularity.travelToCity` is 32 GB. See
+  [Singularity](#singularity-source-file-4) for the other levels.
+
+What that means for our scripts and libraries:
+
+- Workers run with many threads (hack, grow, weaken, share) stay tiny and
+  separate, since every GB is paid once per thread.
+- A manager run as one thread can be compact and gather related work in
+  one file, since its cost is paid once.
+- An expensive call needed now and then goes in a short-lived script that
+  makes it and exits, so the long-running caller never pays for it.
+  Upstream's `helpers.js` does this in `getNsDataThroughFile`: it writes
+  the command into a temporary script, runs it with `ns.run`, and reads the
+  result back from a file under `Temp/`. Our `refresh-network.js` holds
+  `getServer`'s 2 GB only while it writes the network snapshot.
+- Library functions are never named after `ns` functions, and a library's
+  work goes in exported functions, not top-level code.
+
 ## Source-File -1: exploits
 
 Source-File -1, "Exploits in the BitNodes", is not earned by destroying a
@@ -302,6 +415,7 @@ All paths are in the [game's source at tag `v3.0.2`][src].
 | Locations with no API | `src/Locations/ui/SpecialLocation.tsx` |
 | The exploits, their effect and the Source-File -1 listing | `src/Exploits/*.ts*`, `src/PersonObjects/Player/PlayerObjectGeneralMethods.ts`, `src/Augmentation/ui/SourceFiles.tsx` |
 | Exploits given by `ns` functions, and their RAM | `src/NetscriptFunctions/Extra.ts`, `src/Netscript/RamCostGenerator.ts`, `src/Script/RamCalculations.ts` |
+| How a script's RAM is charged | `src/Script/RamCalculations.ts`, `src/Netscript/RamCostGenerator.ts`, `src/NetscriptWorker.ts` |
 | Exploits given in the interface | `src/DevMenu.tsx`, `src/Locations/ui/SpecialLocation.tsx`, `src/Arcade/ui/BBCabinet.tsx`, `src/ui/Apr1.tsx` |
 
 [src]: https://github.com/bitburner-official/bitburner-src/tree/v3.0.2
