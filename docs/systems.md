@@ -308,7 +308,7 @@ Scripts tied to no one system:
 |---|---|---|
 | Orchestrators, which start other scripts | `minder.js` | `autopilot.js` |
 | Home upgrades (Singularity; no row above) | | `Tasks/ram-manager.js` |
-| Display and tools | | `stats.js`, `reserve.js`, `dev-console.js`, `dump-ns-namespace.js` |
+| Display and tools | `tools/set-aliases.js`, `data/aliases.js` | `stats.js`, `reserve.js`, `dev-console.js`, `dump-ns-namespace.js` |
 | Data modules used across systems | `data/game.js`, `data/settings.js` | |
 
 ## How the game charges script RAM
@@ -345,20 +345,8 @@ Each rule below was checked with the game's own calculator
   calling it there throws: `ns.singularity.travelToCity` is 32 GB. See
   [Singularity](#singularity-source-file-4) for the other levels.
 
-What that means for our scripts and libraries:
-
-- Workers run with many threads (hack, grow, weaken, share) stay tiny and
-  separate, since every GB is paid once per thread.
-- A manager run as one thread can be compact and gather related work in
-  one file, since its cost is paid once.
-- An expensive call needed now and then goes in a short-lived script that
-  makes it and exits, so the long-running caller never pays for it.
-  Upstream's `helpers.js` does this in `getNsDataThroughFile`: it writes
-  the command into a temporary script, runs it with `ns.run`, and reads the
-  result back from a file under `Temp/`. Our `bin/refresh-network.js`
-  holds `getServer`'s 2 GB only while it writes the network snapshot.
-- Library functions are never named after `ns` functions, and a library's
-  work goes in exported functions, not top-level code.
+What our own scripts do about these rules is a coding standard:
+[RAM shapes the design](standards.md#ram-shapes-the-design).
 
 ## Source-File -1: exploits
 
