@@ -242,6 +242,47 @@ Entries that are not systems: Stats, Milestones, Documentation,
 Achievements and Options. A development build adds a Dev entry, which
 `dev-console.js` opens in a release build.
 
+## Source-File -1: exploits
+
+Source-File -1, "Exploits in the BitNodes", is not earned by destroying a
+BitNode. The game gives one level for each of eleven ways of breaking it,
+shows a "SF -1 acquired!" toast for each new one, and lists the Source-File
+on the Augmentations page once the first is found. Nothing but the
+developer menu clears them, so they survive installs and new BitNodes.
+
+Each exploit owned multiplies most of the player's multipliers (hacking,
+combat, charisma, experience, reputation, crime, work, hacknet and darknet
+money) by 1.001, and the four hacknet cost multipliers by 0.999. All eleven
+come to about 1.1%.
+
+None needs a Source-File. The column for where each is done uses four
+labels:
+
+- **Script**: an undocumented `ns` function, which costs no RAM.
+- **Page**: code run in the game's page, from the browser's developer tools
+  or from a script that reaches `window` or `document`, since scripts run
+  in the page itself.
+- **UI**: something done in the game's own interface.
+- **Save file**: an edit to the save.
+
+| Exploit | Done from | Trigger |
+|---|---|---|
+| <code>You&#114;eNotMeantToAccessThis</code> | Page | Open the developer menu, which release builds leave out of the sidebar. `dev-console.js` opens it. <!-- The entity in this row's name stops typos rewriting it. --> |
+| `UndocumentedFunctionCall` | Script | Call `ns.exploit()`. |
+| `Bypass` | Script | Call `ns.bypass(eval("document"))` from a script whose RAM cost is exactly the 1.6 GB base. Naming `document` outright adds 25 GB, so the reference has to be hidden from the RAM calculator, and the script can call nothing else that costs RAM. |
+| `RealityAlteration` | Script and Page | Call `ns.alterReality()` with the browser's debugger paused inside it, and set its local `x` to `true` before the `if (x)` check. The function's own code always leaves `x` false. |
+| `INeedARainbow` | Script | Call `ns.rainbow("noodles")`. The guess is checked against a bcrypt hash, which `noodles` matches. |
+| `N00dles` | UI | Eat noodles at the Noodle Bar in New Tokyo while owning any Source-File (`knowAboutBitverse`). |
+| `Unclickable` | Page and UI | Click the hidden `#unclickable` element with a real click (`event.isTrusted`). Its computed style must read `display: none` and `visibility: hidden` when the game's handler runs, so it has to be shown to be clicked and hidden again by the time the handler checks. |
+| `PrototypeTampering` | Page | Make `(55).toExponential()` return anything but `"5.5e+1"`, by replacing `Number.prototype.toExponential`, and leave it replaced until the check runs. A timer started at game load checks every 15 minutes. |
+| `TimeCompression` | Page | Make a 15-second `setTimeout` come back with under 500 ms passed by `performance.now()`, for instance by replacing `window.setTimeout` or `performance.now`. A timer started at game load checks every 15 seconds. |
+| `TrueRecursion` | UI | Play the arcade cabinet at the Arcade in New Tokyo, which embeds the legacy game from `bitburner-official.github.io`. The exploit is given when that frame posts the message `true`; the game's source does not show what in the legacy game sends it. |
+| `EditSaveFile` | Save file | Add `EditSaveFile` to the player's exploits in the save. Nothing in the game gives it, and a comment in `src/Exploits/Exploit.ts` says editing the save is the intended route. |
+
+`ns.openDevMenu()` does not open the developer menu, despite its name. It
+opens the April Fools animation that the Terminal's `apr1` command shows,
+and gives no exploit.
+
 ## Where these come from
 
 All paths are in the [game's source at tag `v3.0.2`][src].
@@ -259,5 +300,8 @@ All paths are in the [game's source at tag `v3.0.2`][src].
 | Darknet access | `src/DarkNet/utils/darknetAuthUtils.ts`, `src/DarkWeb/DarkWebItems.ts` |
 | Sidebar entries | `src/Sidebar/ui/SidebarRoot.tsx` |
 | Locations with no API | `src/Locations/ui/SpecialLocation.tsx` |
+| The exploits, their effect and the Source-File -1 listing | `src/Exploits/*.ts*`, `src/PersonObjects/Player/PlayerObjectGeneralMethods.ts`, `src/Augmentation/ui/SourceFiles.tsx` |
+| Exploits given by `ns` functions, and their RAM | `src/NetscriptFunctions/Extra.ts`, `src/Netscript/RamCostGenerator.ts`, `src/Script/RamCalculations.ts` |
+| Exploits given in the interface | `src/DevMenu.tsx`, `src/Locations/ui/SpecialLocation.tsx`, `src/Arcade/ui/BBCabinet.tsx`, `src/ui/Apr1.tsx` |
 
 [src]: https://github.com/bitburner-official/bitburner-src/tree/v3.0.2
