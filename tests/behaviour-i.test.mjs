@@ -1,6 +1,7 @@
 // Drives tools/delete-scripts.js under Node with a fake `ns` holding a fake
 // home server, to check which files it deletes and when it asks first.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 
@@ -47,18 +48,32 @@ const deletable = [
  * @param {boolean} [opts.answer] what the confirmation prompt returns
  * @param {string[]} [opts.refuse] files the fake `rm` fails to remove
  * @param {string[]} [opts.running] scripts running besides tools/delete-scripts.js
+ * @param {string} [opts.config] the text of tools/delete-scripts.js.config.txt
  */
-async function runDeleteScripts({ args = [], answer = true, refuse = [], running = [] } = {}) {
+async function runDeleteScripts({ args = [], answer = true, refuse = [], running = [], config = '' } = {}) {
     const { main } = await import(join(repoDir, 'tools', 'delete-scripts.js'));
     const files = new Set(homeFiles);
     const prompts = [];
     const printed = [];
+    const readable = {
+        'tools/delete-scripts.js': readFileSync(join(repoDir, 'tools', 'delete-scripts.js'), 'utf8'),
+        'tools/delete-scripts.js.config.txt': config,
+    };
     const ns = {
+        args,
+        // The schema's options are all true/false; an unknown one throws, as
+        // the game's ns.flags does.
         flags: (schema) => {
             const opts = Object.fromEntries(schema.map(([k, v]) => [k, v]));
-            for (const arg of args) opts[arg.replace(/^--/, '')] = true;
+            for (const arg of args) {
+                const name = arg.replace(/^--/, '');
+                if (!Object.hasOwn(opts, name)) throw new Error(`unknown or unexpected option: ${arg}`);
+                opts[name] = true;
+            }
             return opts;
         },
+        read: (file) => readable[file] ?? '',
+        print: () => {},
         getScriptName: () => 'tools/delete-scripts.js',
         ls: (host) => {
             assert.equal(host, 'home');
@@ -141,6 +156,30 @@ test('--yes deletes without asking', async () => {
 
     assert.deepEqual(prompts, []);
     assert.equal(removed.length, 9);
+});
+
+test('--help lists --yes with its description, and deletes nothing and asks nothing', async () => {
+    const { removed, prompts, printed } = await runDeleteScripts({ args: ['--help'] });
+
+    assert.deepEqual(removed, []);
+    assert.deepEqual(prompts, []);
+    assert.equal(printed.length, 1);
+    assert.match(printed[0], /^ {2}--yes +false +Delete without asking for confirmation first$/m);
+});
+
+test('a config file setting yes deletes without asking', async () => {
+    const { removed, prompts } = await runDeleteScripts({ config: '{ "yes": true }' });
+
+    assert.deepEqual(prompts, []);
+    assert.deepEqual(sorted(removed), sorted(deletable));
+});
+
+test('an unknown argument deletes nothing and asks nothing', async () => {
+    const { removed, prompts, printed } = await runDeleteScripts({ args: ['--force'] });
+
+    assert.deepEqual(removed, []);
+    assert.deepEqual(prompts, []);
+    assert.match(printed[0], /^ERROR: unknown or unexpected option: --force\n/);
 });
 
 test('a file that fails to delete is reported and the rest still go', async () => {

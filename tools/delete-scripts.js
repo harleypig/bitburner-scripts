@@ -1,5 +1,6 @@
 import { SCRIPT_EXTENSIONS } from '../data/game.js';
 import { KEPT_FOLDERS, KEPT_SCRIPTS } from '../data/settings.js';
+import { getConfiguration } from '../lib/config.js';
 
 /** @type {[string, boolean][]} */
 const argsSchema = [
@@ -16,7 +17,10 @@ export function autocomplete(data, args) {
  * opposite of git-pull.js. Files that are not scripts (programs, text files,
  * literature, contracts) are left alone. **/
 export async function main(ns) {
-    const options = ns.flags(argsSchema);
+    const options = getConfiguration(ns, argsSchema);
+
+    if (!options) return;
+
     // This script stays because the game refuses to remove a script while
     // it runs.
     const keep = [...KEPT_SCRIPTS, ns.getScriptName()];
