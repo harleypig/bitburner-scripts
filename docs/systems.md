@@ -285,7 +285,7 @@ whether a file a script of ours imports, launches or copies is upstream's;
 | Corporation | None | | |
 | Stanek's Gift | Upstream's | | `stanek.js`, `stanek.js.create.js`, `optimize-stanek.js`, `optimize-stanek.js.og.js` |
 | IPvGO | Upstream's | | `go.js` |
-| Darknet | Mixed | `bin/darknet-crawler.js`, `workers/darknet-loot.js`, `workers/darknet-free-ram.js`, `workers/darknet-stasis.js`, `workers/darknet-migrate.js`, `workers/darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js`, `data/darknet.js`, `data/game-passwords.js` | |
+| Darknet | Ours | `bin/darknet-crawler.js`, `workers/darknet-loot.js`, `workers/darknet-free-ram.js`, `workers/darknet-stasis.js`, `workers/darknet-migrate.js`, `workers/darknet-phish.js`, `lib/darknet.js`, `lib/darknet-solvers.js`, `data/darknet.js`, `data/game-passwords.js` | |
 | Infiltration | None | | |
 | Casino | Upstream's | | `casino.js` |
 
@@ -294,11 +294,12 @@ faction reputation gain, so it sits with player work rather than hacking.
 `daemon.js` is the hacking batcher and also starts most other systems'
 scripts.
 
-Darknet's scripts are all ours, but it reads Mixed: the crawler and every
-darknet worker but `workers/darknet-phish.js` import `getConfiguration` or
-`log` from upstream's `helpers.js`, and the crawler copies `helpers.js` to
-each darknet server it reaches. `minder.js` and `bin/netmap.js` import from
-`helpers.js` too.
+The crawler and every darknet worker but `workers/darknet-phish.js` import
+`getConfiguration` or `log` from `lib/config.js`, ours, and the crawler
+copies it to each darknet server it reaches. Darknet reads Ours by the
+definitions above, but it has not been run in the game with
+`lib/config.js`, so it does not yet count as ours in the plan
+([When a system counts as ours][counts]).
 
 The systems marked None are still used inside other systems' scripts:
 
@@ -319,6 +320,7 @@ Scripts tied to no one system:
 | Home upgrades (Singularity; no row above) | | `Tasks/ram-manager.js` |
 | Display and tools | `tools/set-aliases.js`, `data/aliases.js` | `stats.js`, `reserve.js`, `dev-console.js`, `dump-ns-namespace.js` |
 | Data modules used across systems | `data/game.js`, `data/settings.js` | |
+| Options, the config file and logging | `lib/config.js` | |
 
 ## How the game charges script RAM
 
@@ -422,3 +424,4 @@ All paths are in the [game's source at tag `v3.0.2`][src].
 
 [src]: https://github.com/bitburner-official/bitburner-src/tree/v3.0.2
 [mirror]: standards.md#our-scripts-need-not-mirror-upstreams
+[counts]: plan.md#when-a-system-counts-as-ours

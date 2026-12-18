@@ -113,8 +113,8 @@ one of two places:
   game's source in `data-modules.test.mjs`.
 - **Tunables**, our own ports, thresholds, intervals and argument
   defaults, have their defaults in a data module. An argument, or the
-  script's `.config.txt` file, which `getConfiguration` in `helpers.js`
-  reads, overrides them at run time.
+  script's `.config.txt` file, overrides them at run time
+  ([Script options][options]).
 
 Our data modules:
 
@@ -150,6 +150,41 @@ every game fact has a check and matches the game's source, and
 `script-ram.test.mjs` runs the game's RAM calculator over every script, so
 the re-export form fails it. Nothing checks that a value in code should
 have been a constant.
+
+## Script options
+
+A script with options lists them in an `argsSchema = [` array, one
+`['name', default]` row to a line, and reads them with `getConfiguration`
+from `lib/config.js`; `tools/delete-scripts.js` reads its options with
+`ns.flags` alone and so takes no config file. The default in `argsSchema`
+is overridden by the script's config file, `<script>.config.txt`, and both
+are overridden by the command line. The config file holds a JSON object,
+or an array of `[name, value]` pairs.
+
+`getConfiguration` returns null, and the script returns at once, when the
+config file is not JSON, names an option the script does not have, or gives
+a value of another type than the option's default, and when a number option
+is given text that is not a number or the command line names an unknown
+option. Each says why on the terminal. When options differ from their
+defaults, one `INFO:` line in the script's log names them. `log`, from the
+same file, prints to the script's log and, when asked, to the terminal.
+
+`--help` lists each option with its default, any config file override, and
+a description, then stops the script the same way. The description is the
+`//` comment at the end of the option's row or, where the row has none,
+the comment lines just above it, so every option needs one.
+
+`lib/config.js` is in `CRAWLER_FILES`, so changing it means bumping
+`CRAWLER_VERSION`.
+
+Why: a tunable changes without an edit to the code
+([No magic values][magic]), and a config file with a mistake in it stops
+the script rather than leaving it running on values nobody chose.
+
+Checked by: `config.test.mjs`, which runs `getConfiguration` under a fake
+`ns` and fails when an override, a refusal or the `--help` text is wrong,
+and when an option of any script of ours that calls it has no description.
+Whether the game prints the same can only be seen in the game.
 
 ## RAM shapes the design
 
@@ -189,3 +224,5 @@ checks where `ns` calls and top-level code sit.
 
 [whose]: systems.md#whose-scripts-serve-each-system
 [ram]: systems.md#how-the-game-charges-script-ram
+[options]: #script-options
+[magic]: #no-magic-values

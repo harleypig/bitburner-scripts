@@ -83,15 +83,17 @@ before the next one starts.
 Ours: the network snapshot and rooting, backdoors without Singularity, the
 aliases, and removing our scripts from home.
 
-Built but not yet ours, because their scripts import `getConfiguration` or
-`log` from upstream's `helpers.js`: the network map, the darknet, and
-`minder.js` itself.
+Built, and needing no file of upstream's, but not yet ours because they
+have not been run in the game with `lib/config.js`: the network map, the
+darknet, and `minder.js` itself.
 
 ### Phase 1: core systems, no Source-File
 
-- **Arguments, the config file and logging**: our own replacement for
-  `getConfiguration` and `log`, which our scripts take from upstream's
-  `helpers.js`. Every system depends on it, so it comes first.
+- **Arguments, the config file and logging**: `getConfiguration` and `log`
+  in `lib/config.js` ([Script options][options]), which `minder.js`, the
+  network map and the darknet scripts use. Every system depends on it, so
+  it comes first.
+  It is written and tested; running it in the game is what is left.
 - **The hacking batcher**: the hack, grow and weaken workers and the
   scheduler that runs them. It is the largest single piece and the main
   thing `daemon.js` does today. It uses `ns.formulas` once `Formulas.exe`
@@ -150,3 +152,4 @@ and only where the gain is worth depending on the game's markup
 [mirror]: standards.md#our-scripts-need-not-mirror-upstreams
 [magic]: standards.md#no-magic-values
 [ramdesign]: standards.md#ram-shapes-the-design
+[options]: standards.md#script-options
