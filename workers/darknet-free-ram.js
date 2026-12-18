@@ -4,7 +4,7 @@
 // more with more threads (src/DarkNet/effects/ramblock.ts). It holds only
 // memoryReallocation, so one thread fits beside the crawler.
 import { DEFAULT_REPORT_PORT } from '../data/darknet.js';
-import { getConfiguration } from '../helpers.js';
+import { getConfiguration } from '../lib/config.js';
 import { sendReport } from '../lib/darknet.js';
 
 /** @type {[string, string | number | boolean | string[]][]} */

@@ -13,7 +13,7 @@ import {
     ROOTED_COLOUR,
     UNROOTED_COLOUR,
 } from '../data/settings.js';
-import { getConfiguration } from '../helpers.js';
+import { getConfiguration } from '../lib/config.js';
 import { canBackdoor, readSnapshot } from '../lib/snapshot.js';
 import { typeCommand } from '../lib/terminal.js';
 

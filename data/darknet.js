@@ -13,7 +13,7 @@
  * a running script keeps the code it started with when its file is
  * overwritten.
  */
-export const CRAWLER_VERSION = 9;
+export const CRAWLER_VERSION = 10;
 
 /**
  * Under Temp/, so cleanup.js deletes it, cracked passwords included; the
@@ -70,7 +70,7 @@ export const CRAWLER_FILES = [
     'data/darknet.js',
     'data/game.js',
     'data/game-passwords.js',
-    'helpers.js',
+    'lib/config.js',
 ];
 
 /** Default --report-port: the port copies report to the collector on home. */

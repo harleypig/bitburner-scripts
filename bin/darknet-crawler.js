@@ -36,7 +36,7 @@ import {
     TIMEOUT_RETRIES,
 } from '../data/darknet.js';
 import { CACHE_EXTENSION } from '../data/game.js';
-import { getConfiguration, log } from '../helpers.js';
+import { getConfiguration, log } from '../lib/config.js';
 import {
     appendEventLog,
     applyReport,

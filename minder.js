@@ -13,7 +13,7 @@ import {
     REFRESH_POLL_MS,
     REFRESHER_SCRIPT,
 } from './data/settings.js';
-import { getConfiguration, log } from './helpers.js';
+import { getConfiguration, log } from './lib/config.js';
 import {
     backdoorTargets,
     crackFromSnapshot,
