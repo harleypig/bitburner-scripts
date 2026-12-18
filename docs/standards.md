@@ -155,11 +155,10 @@ have been a constant.
 
 A script with options lists them in an `argsSchema = [` array, one
 `['name', default]` row to a line, and reads them with `getConfiguration`
-from `lib/config.js`; `tools/delete-scripts.js` reads its options with
-`ns.flags` alone and so takes no config file. The default in `argsSchema`
-is overridden by the script's config file, `<script>.config.txt`, and both
-are overridden by the command line. The config file holds a JSON object,
-or an array of `[name, value]` pairs.
+from `lib/config.js`. The default in `argsSchema` is overridden by the
+script's config file, `<script>.config.txt`, and both are overridden by the
+command line. The config file holds a JSON object, or an array of
+`[name, value]` pairs.
 
 `getConfiguration` returns null, and the script returns at once, when the
 config file is not JSON, names an option the script does not have, or gives
