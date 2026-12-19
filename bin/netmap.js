@@ -14,6 +14,7 @@ import {
     UNROOTED_COLOUR,
 } from '../data/settings.js';
 import { getConfiguration } from '../lib/config.js';
+import { claimServer } from '../lib/instances.js';
 import { canBackdoor, readSnapshot } from '../lib/snapshot.js';
 import { typeCommand } from '../lib/terminal.js';
 
@@ -196,6 +197,14 @@ export async function main(ns) {
     if (!options) return;
 
     ns.disableLog('ALL');
+
+    const replaced = claimServer(ns, ns.ps(), ns.kill);
+
+    if (replaced === null) return;
+
+    // A killed script's window stays open, so the old copy's is closed here.
+    for (const pid of replaced) ns.ui.closeTail(pid);
+
     ns.ui.openTail();
     ns.ui.setTailTitle('Network');
 

@@ -351,6 +351,7 @@ async function runAutoBackdoor({ snap = snapshot(), hackLevel = 20 } = {}) {
     let sleeps = 0;
     const ns = {
         ...networkNs,
+        getScriptName: () => 'workers/auto-backdoor.js',
         getHackTime: () => 4000,
         print: (msg) => printed.push(msg),
         sleep: async () => {

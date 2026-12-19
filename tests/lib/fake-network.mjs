@@ -3,7 +3,8 @@
 // opener or nuke only works if its program is on home, nuke needs enough
 // open ports, the per-server getters that take a normal server throw for a
 // hacknet server, and reading a missing file returns ''. ns.enums.ProgramName
-// is the game's own enum, read from its source.
+// is the game's own enum, read from its source. The process list is on the
+// script's own server; this script is pid 1 and is not in it.
 import { ProgramName } from './game-enums.mjs';
 
 /**
@@ -32,8 +33,9 @@ const openerPrograms = ['BruteSSH.exe', 'FTPCrack.exe', 'relaySMTP.exe', 'HTTPWo
  * @param {object} [opts]
  * @param {number} [opts.hackLevel]
  * @param {Record<string, string>} [opts.files] text files on home
+ * @param {ProcessInfo[]} [opts.processes] other scripts running; kill removes them
  */
-export function fakeNetwork(hosts, programs = ['NUKE.exe'], { hackLevel = 1, files = {} } = {}) {
+export function fakeNetwork(hosts, programs = ['NUKE.exe'], { hackLevel = 1, files = {}, processes = [] } = {}) {
     const calls = [];
     // The ports opened on each host; running an opener twice opens one port.
     const open = Object.fromEntries(Object.keys(hosts).map((h) => [h, new Set()]));
@@ -46,6 +48,15 @@ export function fakeNetwork(hosts, programs = ['NUKE.exe'], { hackLevel = 1, fil
 
     const ns = {
         enums: { ProgramName },
+        pid: 1,
+        ps: () => processes.map((process) => ({ ...process })),
+        kill: (pid) => {
+            calls.push(['kill', pid]);
+            const i = processes.findIndex((process) => process.pid === pid);
+            if (i === -1) return false;
+            processes.splice(i, 1);
+            return true;
+        },
         scan: (host) => hosts[host].links,
         hasRootAccess: (host) => Boolean(hosts[host].rooted),
         getServerMaxRam: (host) => hosts[host].maxRam ?? 0,

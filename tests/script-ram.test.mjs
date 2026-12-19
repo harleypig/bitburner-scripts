@@ -18,11 +18,11 @@ import { scriptFiles } from './lib/scripts.mjs';
 // has 16 GB and up to 1 GB of it blocked (src/DarkNet/effects/ramblock.ts
 // getRamBlock).
 const RAM_BUDGET = {
-    'minder.js': 3.15,
+    'minder.js': 3.85,
     'bin/darknet-crawler.js': 6,
-    'bin/netmap.js': 1.65,
-    'bin/refresh-network.js': 3.9,
-    'workers/auto-backdoor.js': 1.7,
+    'bin/netmap.js': 2.35,
+    'bin/refresh-network.js': 4.1,
+    'workers/auto-backdoor.js': 2.4,
     'workers/darknet-loot.js': 4.05,
     'workers/darknet-free-ram.js': 2.6,
     'workers/darknet-phish.js': 3.6,

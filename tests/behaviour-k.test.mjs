@@ -1,30 +1,40 @@
 // Drives minder.js under Node with a fake `ns`: which services it launches
 // and when, when it refreshes the snapshot, and that a loop roots what the
-// snapshot says it can, without rescanning, and says so.
+// snapshot says it can, without rescanning, and says so. Date is a mock
+// clock that the fake sleep moves on, so minder's timing is checked without
+// waiting.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
-import { test } from 'node:test';
+import { mock, test } from 'node:test';
 
 import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
 const { backdoorWanted, launchDueServices, main, services } = await import(join(repoDir, 'minder.js'));
 const refresher = await import(join(repoDir, 'bin', 'refresh-network.js'));
-const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
+const { NETMAP_REFRESH_MS, NETMAP_SCRIPT, REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(
+    join(repoDir, 'data', 'settings.js')
+);
 
 const stop = new Error('stop the minder loop');
 
 /**
  * A fake `ns` for the launch logic, with `running` scripts on home.
  * @param {object} opts
- * @param {string[]} [opts.running]
+ * @param {(string | [string, ...(string | number)[]])[]} [opts.running] a script, or a script and its args
  * @param {number} [opts.pid] what `run` returns; 0 is a failed launch
  */
 function launcherNs({ running = [], pid = 7 } = {}) {
     const runs = [];
     const printed = [];
     const ns = {
-        isRunning: (script, host) => host === 'home' && running.includes(script),
+        ps: (host) =>
+            host === 'home'
+                ? running.map((entry, i) => {
+                      const [filename, ...args] = [entry].flat();
+                      return { filename, args, threads: 1, pid: 100 + i, temporary: false };
+                  })
+                : [],
         run: (script, threads, ...args) => {
             runs.push([script, threads, ...args]);
             return pid;
@@ -70,6 +80,16 @@ test('a service is not launched again until its interval has passed', () => {
     launchDueServices(ns, [service], lastAttempt, 6000);
 
     assert.equal(runs.length, 1);
+});
+
+test('a service already running with other args is not launched or asked', () => {
+    const { ns, runs } = launcherNs({ running: [['worker.js', '--interval', 500]] });
+    const service = row('worker.js');
+
+    launchDueServices(ns, [service], new Map(), 0);
+
+    assert.deepEqual(runs, []);
+    assert.equal(service.asked, 0);
 });
 
 test('a service already running is not launched or asked', () => {
@@ -127,7 +147,10 @@ function network() {
  * @param {number} [opts.loops]
  * @param {boolean} [opts.refresherFails] `run` of the refresher returns 0
  * @param {(loop: number, files: Record<string, string>) => void} [opts.betweenLoops]
- * @param {object[]} [opts.table]
+ * @param {object[]} [opts.table] services in place of minder's own
+ * @param {Record<string, unknown>} [opts.options] what ns.flags returns, beside interval 2500
+ * @param {ProcessInfo[]} [opts.processes] running on home
+ * @param {() => number} [opts.refresherPid] what `run` of the refresher returns; 0 is a failed launch
  */
 async function runMinder({
     hosts = network(),
@@ -137,12 +160,16 @@ async function runMinder({
     refresherFails = false,
     betweenLoops = () => {},
     table = [],
+    options = {},
+    processes = [],
+    refresherPid,
 } = {}) {
     const owned = [...programs];
-    const { ns: networkNs } = fakeNetwork(hosts, owned, { files });
+    const { ns: networkNs, calls } = fakeNetwork(hosts, owned, { files, processes });
     const terminal = [];
     const sleeps = [];
     const runs = [];
+    const times = [];
     let scans = 0;
     let refreshes = 0;
     const ns = {
@@ -153,21 +180,25 @@ async function runMinder({
         },
         args: [],
         getScriptName: () => 'minder.js',
-        flags: () => ({ interval: 2500, _: [] }),
+        flags: () => ({ interval: 2500, ...options, _: [] }),
         disableLog: () => {},
         print: () => {},
         tprint: (msg) => terminal.push(msg),
         isRunning: () => false,
         run: (script, ...rest) => {
             runs.push([script, ...rest]);
+            times.push([script, Date.now()]);
             if (script !== 'bin/refresh-network.js') return 9;
             if (refresherFails) return 0;
+            const pid = refresherPid ? refresherPid() : 8;
+            if (pid === 0) return 0;
             refreshes++;
-            refresher.main(ns);
-            return 8;
+            refresher.main({ ...ns, getScriptName: () => 'bin/refresh-network.js', pid });
+            return pid;
         },
         sleep: async (ms) => {
             sleeps.push(ms);
+            mock.timers.tick(ms);
             if (sleeps.length === loops) throw stop;
             betweenLoops(sleeps.length, files, owned);
         },
@@ -175,15 +206,29 @@ async function runMinder({
 
     const saved = services.splice(0, services.length, ...table);
 
+    mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+
     try {
         await assert.rejects(main(ns), stop);
     } finally {
         services.splice(0, services.length, ...saved);
+        mock.timers.reset();
     }
 
     const text = files[SNAPSHOT_FILE];
 
-    return { hosts, files, terminal, sleeps, runs, scans, refreshes, snapshot: text ? JSON.parse(text) : null };
+    return {
+        hosts,
+        files,
+        terminal,
+        sleeps,
+        runs,
+        times,
+        calls,
+        scans,
+        refreshes,
+        snapshot: text ? JSON.parse(text) : null,
+    };
 }
 
 test('startup refreshes, roots what the snapshot allows, records it, and sleeps the interval', async () => {
@@ -272,4 +317,101 @@ test('the backdoor service wants to run only when the snapshot has a target', ()
     assert.equal(wants({}, 99), false);
     assert.equal(services[0].script, 'workers/auto-backdoor.js');
     assert.equal(services[0].shouldRun, backdoorWanted);
+});
+
+const netmapService = services.find((service) => service.script === NETMAP_SCRIPT);
+
+/** When each refresher run started, from the start of main. */
+const refreshTimes = (times) =>
+    times.filter(([script]) => script === 'bin/refresh-network.js').map(([, at]) => at - 1_000_000);
+
+test('--netmap launches the network map and refreshes every 3 seconds, cracking on its own interval', async () => {
+    const { runs, times, sleeps, refreshes } = await runMinder({
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        loops: 6,
+    });
+
+    assert.equal(NETMAP_REFRESH_MS, 3000);
+    assert.deepEqual(refreshTimes(times), [0, 3000, 6000, 9000, 12000]);
+    assert.equal(refreshes, 5);
+    assert.deepEqual(sleeps, [3000, 3000, 3000, 1000, 2000, 3000]);
+    assert.deepEqual(
+        runs.filter(([script]) => script === NETMAP_SCRIPT),
+        [[NETMAP_SCRIPT, 1]],
+        'launched once; minder cracks and launches at 0 and 10000 only',
+    );
+});
+
+test('--no-netmap launches no map and refreshes only at startup', async () => {
+    const { runs, sleeps, refreshes } = await runMinder({
+        table: [netmapService],
+        options: { netmap: false, interval: 10000 },
+        loops: 4,
+    });
+
+    assert.deepEqual(
+        runs.filter(([script]) => script === NETMAP_SCRIPT),
+        [],
+    );
+    assert.equal(refreshes, 1);
+    assert.deepEqual(sleeps, [10000, 10000, 10000, 10000]);
+});
+
+test('--netmap starts no second map beside one run by hand with other args', async () => {
+    const { runs } = await runMinder({
+        table: [netmapService],
+        options: { netmap: true },
+        processes: [{ filename: NETMAP_SCRIPT, args: ['--interval', 500], threads: 1, pid: 40, temporary: false }],
+    });
+
+    assert.deepEqual(
+        runs.filter(([script]) => script === NETMAP_SCRIPT),
+        [],
+    );
+});
+
+test('a refresher run by hand beside minder leaves minder working, with no warning', async () => {
+    const manual = { filename: 'bin/refresh-network.js', args: [], threads: 1, pid: 50, temporary: false };
+    const { terminal, refreshes, hosts, sleeps, files } = await runMinder({
+        options: { netmap: true, interval: 10000 },
+        processes: [manual],
+        files: { 'Temp/script-versions.txt': JSON.stringify({ 'bin/refresh-network.js': 1 }) },
+        loops: 4,
+    });
+
+    assert.equal(refreshes, 4, 'each pass launched one, and each exited at once');
+    assert.equal(files[SNAPSHOT_FILE], undefined, 'no rejected copy wrote a snapshot');
+    assert.equal(hosts.n00dles.rooted, undefined, 'nothing to crack from without a snapshot');
+    assert.deepEqual(
+        terminal.filter((line) => line.startsWith('WARNING')),
+        [],
+    );
+    assert.equal(sleeps.length, 4);
+});
+
+test('a refresher that cannot launch warns the terminal once, not every pass', async () => {
+    const { terminal, refreshes } = await runMinder({
+        options: { netmap: true, interval: 10000 },
+        refresherFails: true,
+        loops: 4,
+    });
+
+    assert.equal(refreshes, 0);
+    assert.equal(
+        terminal.filter((line) => line.startsWith('WARNING: Could not launch bin/refresh-network.js')).length,
+        1,
+    );
+});
+
+test('a second minder replaces the running one, and the refresher it runs carries on', async () => {
+    const old = { filename: 'minder.js', args: ['--no-netmap'], threads: 1, pid: 60, temporary: false };
+    const { calls, terminal, refreshes } = await runMinder({ processes: [old] });
+
+    assert.deepEqual(
+        calls.filter(([name]) => name === 'kill'),
+        [['kill', 60]],
+    );
+    assert.match(terminal[0], /^INFO: minder\.js replaced the copy that was running \(pid 60; version 0/);
+    assert.equal(refreshes, 1);
 });

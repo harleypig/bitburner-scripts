@@ -10,10 +10,15 @@ import {
     DARKNET_RETRY_MS,
     MINDER_INTERVAL_MS,
     MINDER_LAUNCHES_DARKNET,
+    MINDER_SHOWS_NETMAP,
+    NETMAP_REFRESH_MS,
+    NETMAP_RETRY_MS,
+    NETMAP_SCRIPT,
     REFRESH_POLL_MS,
     REFRESHER_SCRIPT,
 } from './data/settings.js';
 import { getConfiguration, log } from './lib/config.js';
+import { claimServer } from './lib/instances.js';
 import {
     backdoorTargets,
     crackFromSnapshot,
@@ -30,6 +35,9 @@ const argsSchema = [
     // --no-darknet keeps the crawler off for one run; "darknet": false in
     // minder.js.config.txt keeps it off for every run.
     ['darknet', MINDER_LAUNCHES_DARKNET],
+    // Keep bin/netmap.js open and refresh the snapshot it draws every 3
+    // seconds; --no-netmap does neither.
+    ['netmap', MINDER_SHOWS_NETMAP],
 ];
 
 /**
@@ -72,6 +80,7 @@ export function darknetReachable(ns) {
 export const services = [
     { script: AUTO_BACKDOOR_SCRIPT, args: [], intervalMs: BACKDOOR_RETRY_MS, shouldRun: backdoorWanted },
     { script: CRAWLER_SCRIPT, args: [], intervalMs: DARKNET_RETRY_MS, shouldRun: darknetReachable },
+    { script: NETMAP_SCRIPT, args: [], intervalMs: NETMAP_RETRY_MS, shouldRun: () => true },
 ];
 
 export function autocomplete(data) {
@@ -81,21 +90,24 @@ export function autocomplete(data) {
 
 //----------------------------------------------------------------------------
 /**
- * Launches every service in `table` that is due, not already running, and
- * wants to run. A failed launch still counts as an attempt, so a script that
- * does not fit in RAM is retried once per interval rather than every loop.
+ * Launches every service in `table` that is due, not already running on
+ * home with any arguments, and wants to run. A failed launch still counts as
+ * an attempt, so a script that does not fit in RAM is retried once per
+ * interval rather than every loop.
  * @param {NS} ns
  * @param {Service[]} table
  * @param {Map<Service, number>} lastAttempt when each service was last tried
  * @param {number} now milliseconds, on the same clock as `lastAttempt`
  */
 export function launchDueServices(ns, table, lastAttempt, now) {
+    const running = new Set(ns.ps('home').map((process) => process.filename));
+
     for (const service of table) {
         const last = lastAttempt.get(service);
 
         if (last !== undefined && now - last < service.intervalMs) continue;
 
-        if (ns.isRunning(service.script, 'home', ...service.args)) continue;
+        if (running.has(service.script)) continue;
 
         if (!service.shouldRun(ns)) continue;
 
@@ -111,18 +123,19 @@ export function launchDueServices(ns, table, lastAttempt, now) {
 
 //----------------------------------------------------------------------------
 /**
- * Runs the refresher and waits for it to exit.
+ * Runs the refresher and waits for it to exit. A copy that finds another
+ * already running exits at once, which counts as launched.
  * @param {NS} ns
+ * @returns {Promise<boolean>} false when it could not be launched
  */
 async function refreshSnapshot(ns) {
     const pid = ns.run(REFRESHER_SCRIPT);
 
-    if (pid === 0) {
-        log(ns, `WARNING: Could not launch ${REFRESHER_SCRIPT} to refresh the network snapshot.`, true);
-        return;
-    }
+    if (pid === 0) return false;
 
     while (ns.isRunning(pid)) await ns.sleep(REFRESH_POLL_MS);
+
+    return true;
 }
 
 //----------------------------------------------------------------------------
@@ -134,36 +147,79 @@ export async function main(ns) {
 
     ns.disableLog('ALL');
 
+    if (claimServer(ns, ns.ps(), ns.kill) === null) return;
+
+    const interval = Number(options.interval);
+    const refreshMs = options.netmap ? NETMAP_REFRESH_MS : Number.POSITIVE_INFINITY;
+    const table = services.filter(
+        (service) =>
+            (options.darknet || service.script !== CRAWLER_SCRIPT) &&
+            (options.netmap || service.script !== NETMAP_SCRIPT),
+    );
     const lastAttempt = new Map();
     let starting = true;
-    const table = options.darknet ? services : services.filter((service) => service.script !== CRAWLER_SCRIPT);
+    let refreshedAt = 0;
+    let workedAt = Number.NEGATIVE_INFINITY;
+    let refresherBlocked = false;
 
+    // Each pass refreshes and works only when due, then sleeps until the
+    // next of the two is due. Without --netmap the refresh is never due by
+    // time, so every pass works and sleeps --interval.
     while (true) {
         // Taken first so a request made before startup is not run twice.
         const asked = takeRefreshRequest(ns);
 
-        if (asked || starting || readSnapshot(ns) === null) await refreshSnapshot(ns);
+        if (asked || starting || readSnapshot(ns) === null || Date.now() - refreshedAt >= refreshMs) {
+            if (await refreshSnapshot(ns)) {
+                refresherBlocked = false;
+            } else {
+                // To the terminal once per run of failures, not every pass.
+                log(
+                    ns,
+                    `WARNING: Could not launch ${REFRESHER_SCRIPT} to refresh the network snapshot.`,
+                    !refresherBlocked,
+                );
+                refresherBlocked = true;
+            }
+
+            refreshedAt = Date.now();
+        }
 
         starting = false;
 
-        const snapshot = readSnapshot(ns);
-
-        if (snapshot === null) {
-            log(ns, 'WARNING: There is no network snapshot, so nothing was cracked.');
-        } else {
-            const programs = ownedOpenerPrograms(ns);
-            const rooted = crackFromSnapshot(ns, snapshot, programs);
-
-            if (rooted.length > 0 || programs.join() !== snapshot.openers.join()) {
-                snapshot.openers = programs;
-                writeSnapshot(ns, snapshot);
-            }
-
-            for (const server of rooted) log(ns, `SUCCESS: Rooted ${server.hostname}.`, true);
+        if (Date.now() - workedAt >= interval) {
+            tend(ns, table, lastAttempt);
+            workedAt = Date.now();
         }
 
-        launchDueServices(ns, table, lastAttempt, Date.now());
-
-        await ns.sleep(Number(options.interval));
+        await ns.sleep(Math.max(0, Math.min(workedAt + interval, refreshedAt + refreshMs) - Date.now()));
     }
+}
+
+//----------------------------------------------------------------------------
+/**
+ * One pass of minder's own work: root what the snapshot allows, record it,
+ * and launch the services that are due.
+ * @param {NS} ns
+ * @param {Service[]} table
+ * @param {Map<Service, number>} lastAttempt
+ */
+function tend(ns, table, lastAttempt) {
+    const snapshot = readSnapshot(ns);
+
+    if (snapshot === null) {
+        log(ns, 'WARNING: There is no network snapshot, so nothing was cracked.');
+    } else {
+        const programs = ownedOpenerPrograms(ns);
+        const rooted = crackFromSnapshot(ns, snapshot, programs);
+
+        if (rooted.length > 0 || programs.join() !== snapshot.openers.join()) {
+            snapshot.openers = programs;
+            writeSnapshot(ns, snapshot);
+        }
+
+        for (const server of rooted) log(ns, `SUCCESS: Rooted ${server.hostname}.`, true);
+    }
+
+    launchDueServices(ns, table, lastAttempt, Date.now());
 }

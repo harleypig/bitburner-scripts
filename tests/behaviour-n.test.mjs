@@ -669,7 +669,8 @@ async function minderLaunches({ programs = [], files = {} } = {}) {
 
     await assert.rejects(minder.main(ns), stop);
 
-    return runs.filter((script) => script !== 'bin/refresh-network.js');
+    // --netmap is on by default; behaviour-k checks what it launches.
+    return runs.filter((script) => script !== 'bin/refresh-network.js' && script !== 'bin/netmap.js');
 }
 
 test('minder launches the crawler only once DarkscapeNavigator.exe is on home and its darknet flag is on', async () => {

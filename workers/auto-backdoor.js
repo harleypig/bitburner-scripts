@@ -3,11 +3,14 @@
 // only while the Terminal is showing; otherwise it does nothing.
 import { BACKDOOR_TIME_SHARE } from '../data/game.js';
 import { BACKDOOR_MARGIN_MS, BACKDOOR_POLL_MS } from '../data/settings.js';
+import { claimServer } from '../lib/instances.js';
 import { backdoorTargets, readSnapshot, requestRefresh } from '../lib/snapshot.js';
 import { terminalState, typeCommand } from '../lib/terminal.js';
 
 /** @param {NS} ns */
 export async function main(ns) {
+    if (claimServer(ns, ns.ps(), ns.kill) === null) return;
+
     const snapshot = readSnapshot(ns);
 
     if (snapshot === null) return ns.print('INFO: There is no network snapshot yet.');

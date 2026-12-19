@@ -36,6 +36,52 @@ export const DARKNET_RETRY_MS = 30000;
 /** How often minder.js checks whether the refresher has finished. */
 export const REFRESH_POLL_MS = 100;
 
+/** --netmap: keep the network map open and its snapshot current. */
+export const MINDER_SHOWS_NETMAP = true;
+
+/** The network map minder.js keeps running under --netmap. */
+export const NETMAP_SCRIPT = 'bin/netmap.js';
+
+/** Under --netmap, the least time from one refresh's end to the next. */
+export const NETMAP_REFRESH_MS = 3000;
+
+/** Least time between two launches of the network map, should it exit. */
+export const NETMAP_RETRY_MS = 30000;
+
+// What a script listed here does when it starts while another copy of it
+// runs on the same server, with any arguments. When the running copy is an
+// older version, or its version was never recorded, the new copy replaces
+// it. When it is a newer version, the new copy exits: going back a version
+// means killing every script and starting again. When it is the same
+// version, `policy` decides: 'reject' exits, 'replace' kills the running
+// copy and carries on. lib/instances.js applies it; each script listed
+// calls it at the top of its main.
+//
+// Bump a script's `version` whenever it, or any lib/ file it imports,
+// changes: a running script keeps the code it started with, so without the
+// bump a 'reject' script keeps the old code running. instances.test.mjs
+// fails when one of those files changes and the version does not.
+
+/** @type {Record<string, { policy: 'reject' | 'replace', version: number }>} */
+export const INSTANCE_POLICY = {
+    // Running it again is how its options are changed.
+    'minder.js': { policy: 'replace', version: 1 },
+    // Running it again is how its options are changed; one window is enough.
+    'bin/netmap.js': { policy: 'replace', version: 1 },
+    // A second walk at the same time writes the same snapshot twice. It
+    // passes no ns.kill (RAM: it must fit beside minder.js on an 8 GB home),
+    // so it exits even beside an older copy; it runs for moments.
+    'bin/refresh-network.js': { policy: 'reject', version: 1 },
+    // It types into the Terminal; a second copy would type over the first.
+    'workers/auto-backdoor.js': { policy: 'reject', version: 1 },
+    // Not here: bin/darknet-crawler.js keeps a copy on home of its own
+    // version or newer and replaces an older one, by CRAWLER_VERSION; its
+    // rule is at the top of its main.
+};
+
+/** Under Temp/: each listed script's version, as its running copy wrote it. */
+export const INSTANCE_VERSIONS_FILE = 'Temp/script-versions.txt';
+
 // workers/auto-backdoor.js
 
 /** How often it checks whether the Terminal is free again. */

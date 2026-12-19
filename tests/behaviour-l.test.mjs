@@ -28,7 +28,7 @@ function network() {
 async function refresh(programs = ['NUKE.exe', 'BruteSSH.exe']) {
     const { ns, files } = fakeNetwork(network(), programs);
 
-    await refresher.main({ ...ns, print: () => {} });
+    await refresher.main({ ...ns, getScriptName: () => 'bin/refresh-network.js', print: () => {} });
 
     return { snapshot: readSnapshot(ns), files, ns };
 }
