@@ -160,6 +160,15 @@ script's config file, `<script>.config.txt`, and both are overridden by the
 command line. The config file holds a JSON object, or an array of
 `[name, value]` pairs.
 
+A true/false option takes no value on the command line: `--name` sets it
+to true, and `--no-name` sets it to false over both its default and the
+config file. Of the two, the one given last wins. Where `no-<name>` is
+itself an option of the script, such as `no-spread` in
+`bin/darknet-crawler.js`, `--no-spread` means that option and
+`--no-no-spread` turns it off. The config file has no `no-<name>` keys; it
+turns an option off with `"name": false`. A `--no-<name>` that matches no
+true/false option is refused like any unknown option.
+
 `getConfiguration` returns null, and the script returns at once, when the
 config file is not JSON, names an option the script does not have, or gives
 a value of another type than the option's default, and when a number option
