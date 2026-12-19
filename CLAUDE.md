@@ -134,6 +134,13 @@ What the tests check, most of it against the game's own source:
   one stops following imports and would pass on nothing. It also runs the
   calculator over every script, upstream's included, and fails on any it
   cannot measure, since the game will not run such a script.
+- **Second copies** (`instances.test.mjs`): each script in
+  `INSTANCE_POLICY` in `data/settings.js` is run under a fake `ns` beside
+  another copy of itself of an older, the same, a newer and an unrecorded
+  version, and must exit or replace it as the table and the version rule
+  say. It also fails
+  when a script, or a `lib/` file it imports, changes without a version
+  bump, and prints the line to put in `tests/instance-versions.json`.
 - **Aliases** (`aliases.test.mjs`): every line of `data/aliases.js` is
   `home; run /<path>` and runs a script that exists, and `minder.js` and
   every script in `bin/` and `tools/` has a line. `tools/set-aliases.js`

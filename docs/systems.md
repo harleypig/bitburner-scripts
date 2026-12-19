@@ -181,7 +181,12 @@ them depend on the game's markup and break when it changes.
   `connect` and `backdoor` commands into the Terminal when clicked.
   `bin/netmap.js` uses `typeCommand`; `scan.js` has its own copy of the same
   trick. The player still clicks, so these save typing rather than replace
-  Singularity.
+  Singularity. By default `minder.js` keeps `bin/netmap.js` running, and
+  runs `bin/refresh-network.js` to refresh the snapshot the map draws once
+  3 seconds have passed since the last refresh; `--no-netmap` does
+  neither. Together the three need more than a starting 8 GB home, so
+  there the refresher cannot launch while the map is open, and `minder.js`
+  warns and works from the snapshot it has.
 - **`casino.js`**: plays blackjack at the Iker Molina Casino by clicking the
   game's buttons, saving the game first and reloading the page without
   saving when it loses too much. It travels to Aevum with
@@ -321,6 +326,7 @@ Scripts tied to no one system:
 | Display and tools | `tools/set-aliases.js`, `data/aliases.js` | `stats.js`, `reserve.js`, `dev-console.js`, `dump-ns-namespace.js` |
 | Data modules used across systems | `data/game.js`, `data/settings.js` | |
 | Options, the config file and logging | `lib/config.js` | |
+| A second copy of a script | `lib/instances.js` | |
 
 ## How the game charges script RAM
 

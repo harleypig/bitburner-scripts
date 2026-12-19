@@ -194,6 +194,68 @@ Checked by: `config.test.mjs`, which runs `getConfiguration` under a fake
 and when an option of any script of ours that calls it has no description.
 Whether the game prints the same can only be seen in the game.
 
+## A second copy of a script
+
+A script that must not run beside another copy of itself has an entry in
+`INSTANCE_POLICY` in `data/settings.js`, and calls `claimServer` from
+`lib/instances.js` at the top of its `main`. The entry gives the script a
+`policy`, `reject` or `replace`, and a `version`. The table, with the
+reason for each entry, is written down nowhere else.
+
+`claimServer` acts only when another copy of the same script file runs on
+the same server, with any arguments. What the new copy does depends on the
+running copy's version:
+
+- **Older, or never recorded:** the new copy kills it and carries on,
+  whatever the policy says.
+- **Newer:** the new copy kills nothing, prints an `ERROR:` line saying
+  that going back a version means killing every script and starting
+  again, and exits.
+- **The same:** under `reject` the new copy exits; under `replace` it
+  kills the running copy and carries on.
+
+A copy that carries on records its version in `Temp/script-versions.txt`.
+Upstream's `cleanup.js` deletes everything under `Temp/`, this record
+included, and copies still running then count as never recorded.
+
+`bin/refresh-network.js` passes no `ns.kill` to `claimServer`, so it
+exits beside any running copy, an older one included. The reason is RAM:
+`ns.kill` costs 0.5 GB, and without it the refresher fits beside
+`minder.js` on an 8 GB home. It runs for moments, so a running copy is
+soon gone.
+
+`bin/darknet-crawler.js` is not in the table and keeps its own rule, by
+`CRAWLER_VERSION`: on home, a copy started beside one of its own version
+or newer exits, and one started beside an older copy replaces it.
+
+Bump a script's `version` whenever the script, or any `lib/` file it
+imports at any depth, changes. A change to a `data/` file needs no bump.
+A change to a `lib/` file shared by several listed scripts, such as
+`lib/config.js` or `lib/instances.js`, bumps each of them. After the bump,
+`node --test` fails once more and prints the version and hash to put in
+`tests/instance-versions.json`; paste that line in.
+
+Why: some scripts do harm as two copies, such as two walks of the network
+writing one snapshot, or two copies typing into the Terminal over each
+other. Others are run again to change their options, so the new copy
+should win. A running script keeps the code it started with, so a version
+is what tells a copy started from newer code to take over; without a bump,
+a `reject` script would keep the old code running. Newer replacing older
+holds for every script alike. Going back a version takes a full restart
+and is not worked out script by script, even for a script as simple as
+`bin/netmap.js`: the owner chose that (2026-12-18), since handling the
+simple cases one by one leads on to the hard ones.
+
+Checked by: `instances.test.mjs`. It runs each listed script's real `main`
+under a fake `ns` beside a copy of the same, an older, a newer and an
+unrecorded version, and alone, and fails when the script does other than
+this rule says. It also fails when the scripts that call `claimServer` are
+not exactly those in the table, when a script passes `ns.kill` other than
+as the test expects, when a script or a `lib/` file it imports changed and
+its version did not, and when `tests/instance-versions.json` does not
+match the current versions and code. Nothing checks that a script which
+should not run twice is in the table.
+
 ## RAM shapes the design
 
 The game charges a script's RAM from its code before it runs; the rules are

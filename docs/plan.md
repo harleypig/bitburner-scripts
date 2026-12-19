@@ -47,7 +47,9 @@ page holds no copy of it.
 7. **Hook it into `minder.js`** as a service, with the script to launch,
    how often to try, and the check that says the system's requirement is
    met. A script in `bin/` or `tools/` also gets its line in
-   `data/aliases.js`.
+   `data/aliases.js`, and one that must not run beside another copy of
+   itself gets an entry in `INSTANCE_POLICY`
+   ([A second copy of a script][second]).
 8. **Run it in the game.** A passing test run does not show that a script
    works there.
 9. **Update the records**: the system's row in
@@ -153,3 +155,4 @@ and only where the gain is worth depending on the game's markup
 [magic]: standards.md#no-magic-values
 [ramdesign]: standards.md#ram-shapes-the-design
 [options]: standards.md#script-options
+[second]: standards.md#a-second-copy-of-a-script
