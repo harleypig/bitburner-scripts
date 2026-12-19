@@ -8,12 +8,20 @@ import { join } from 'node:path';
 import { mock, test } from 'node:test';
 
 import { fakeNetwork } from './lib/fake-network.mjs';
+import { scriptRam } from './lib/game-ram.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const { backdoorWanted, launchDueServices, main, services } = await import(join(repoDir, 'minder.js'));
+const { backdoorWanted, launchDueServices, main, netmapFits, services } = await import(join(repoDir, 'minder.js'));
 const refresher = await import(join(repoDir, 'bin', 'refresh-network.js'));
-const { NETMAP_REFRESH_MS, NETMAP_SCRIPT, REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(
+const { NETMAP_REFRESH_MS, NETMAP_SCRIPT, REFRESH_REQUEST_FILE, REFRESHER_SCRIPT, SNAPSHOT_FILE } = await import(
     join(repoDir, 'data', 'settings.js')
+);
+
+// What the game charges each script minder runs, measured by its calculator.
+const RAM = Object.fromEntries(
+    await Promise.all(
+        ['minder.js', NETMAP_SCRIPT, REFRESHER_SCRIPT].map(async (script) => [script, (await scriptRam(script)).cost]),
+    ),
 );
 
 const stop = new Error('stop the minder loop');
@@ -151,6 +159,8 @@ function network() {
  * @param {Record<string, unknown>} [opts.options] what ns.flags returns, beside interval 2500
  * @param {ProcessInfo[]} [opts.processes] running on home
  * @param {() => number} [opts.refresherPid] what `run` of the refresher returns; 0 is a failed launch
+ * @param {boolean} [opts.homeRamLimits] `run` fails, as the game's does, for a script that does not fit
+ *   in home's max RAM beside minder and what runs there; scripts not in RAM cost nothing
  */
 async function runMinder({
     hosts = network(),
@@ -163,6 +173,7 @@ async function runMinder({
     options = {},
     processes = [],
     refresherPid,
+    homeRamLimits = false,
 } = {}) {
     const owned = [...programs];
     const { ns: networkNs, calls } = fakeNetwork(hosts, owned, { files, processes });
@@ -188,7 +199,14 @@ async function runMinder({
         run: (script, ...rest) => {
             runs.push([script, ...rest]);
             times.push([script, Date.now()]);
-            if (script !== 'bin/refresh-network.js') return 9;
+            if (homeRamLimits) {
+                const used = processes.reduce((sum, process) => sum + (RAM[process.filename] ?? 0), RAM['minder.js']);
+                if (used + (RAM[script] ?? 0) > hosts.home.maxRam) return 0;
+            }
+            if (script !== 'bin/refresh-network.js') {
+                processes.push({ filename: script, args: rest.slice(1), threads: 1, pid: 9, temporary: false });
+                return 9;
+            }
             if (refresherFails) return 0;
             const pid = refresherPid ? refresherPid() : 8;
             if (pid === 0) return 0;
@@ -325,8 +343,19 @@ const netmapService = services.find((service) => service.script === NETMAP_SCRIP
 const refreshTimes = (times) =>
     times.filter(([script]) => script === 'bin/refresh-network.js').map(([, at]) => at - 1_000_000);
 
+/** network(), with home's max RAM set to `maxRam`. */
+function networkWithHome(maxRam) {
+    const hosts = network();
+    hosts.home.maxRam = maxRam;
+    return hosts;
+}
+
+const mapRuns = (runs) => runs.filter(([script]) => script === NETMAP_SCRIPT);
+const warnings = (terminal) => terminal.filter((line) => line.startsWith('WARNING'));
+
 test('--netmap launches the network map and refreshes every 3 seconds, cracking on its own interval', async () => {
     const { runs, times, sleeps, refreshes } = await runMinder({
+        hosts: networkWithHome(16),
         table: [netmapService],
         options: { netmap: true, interval: 10000 },
         loops: 6,
@@ -341,6 +370,77 @@ test('--netmap launches the network map and refreshes every 3 seconds, cracking 
         [[NETMAP_SCRIPT, 1]],
         'launched once; minder cracks and launches at 0 and 10000 only',
     );
+});
+
+test('--netmap on an 8 GB home opens no map, says why once, and the refresher keeps running', async () => {
+    const { runs, terminal, refreshes } = await runMinder({
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        homeRamLimits: true,
+        loops: 8,
+    });
+
+    assert.deepEqual(mapRuns(runs), []);
+    assert.equal(refreshes, 7, 'every refresh due launched');
+    assert.deepEqual(warnings(terminal), []);
+    assert.deepEqual(
+        terminal.filter((line) => line.includes('network map')),
+        ['INFO: The network map opens once home has 10.3 GB of RAM; it has 8 GB.'],
+    );
+});
+
+test('--netmap opens the map once home has been upgraded, with no restart', async () => {
+    const hosts = networkWithHome(8);
+    const { runs, times, terminal, refreshes } = await runMinder({
+        hosts,
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        homeRamLimits: true,
+        loops: 8,
+        betweenLoops: (loop) => {
+            if (loop === 1) hosts.home.maxRam = 16;
+        },
+    });
+
+    assert.deepEqual(mapRuns(runs), [[NETMAP_SCRIPT, 1]]);
+    assert.deepEqual(
+        times.filter(([script]) => script === NETMAP_SCRIPT).map(([, at]) => at - 1_000_000),
+        [10000],
+        'opened on the first pass after a refresh saw the upgrade',
+    );
+    assert.equal(refreshes, 7, 'the refresher still runs beside the map');
+    assert.deepEqual(warnings(terminal), []);
+});
+
+test('--netmap opens the map at once when home has room, and the refresher runs beside it', async () => {
+    const { runs, times, terminal, refreshes } = await runMinder({
+        hosts: networkWithHome(16),
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        homeRamLimits: true,
+        loops: 4,
+    });
+
+    assert.deepEqual(
+        times.filter(([script]) => script === NETMAP_SCRIPT).map(([, at]) => at - 1_000_000),
+        [0],
+    );
+    assert.equal(mapRuns(runs).length, 1);
+    assert.equal(refreshes, 4);
+    assert.deepEqual(warnings(terminal), []);
+    assert.deepEqual(
+        terminal.filter((line) => line.includes('network map')),
+        [],
+    );
+});
+
+test('the map waits with no snapshot to read home from, and says nothing of it', () => {
+    const tprinted = [];
+    const ns = { ...fakeNetwork({}).ns, print: () => {}, tprint: (msg) => tprinted.push(msg) };
+
+    assert.equal(netmapFits(ns), false);
+    assert.deepEqual(tprinted, []);
+    assert.equal(netmapService.shouldRun, netmapFits);
 });
 
 test('--no-netmap launches no map and refreshes only at startup', async () => {
@@ -358,8 +458,9 @@ test('--no-netmap launches no map and refreshes only at startup', async () => {
     assert.deepEqual(sleeps, [10000, 10000, 10000, 10000]);
 });
 
-test('--netmap starts no second map beside one run by hand with other args', async () => {
-    const { runs } = await runMinder({
+test('--netmap starts no second map beside one run by hand with other args, and leaves it running', async () => {
+    const { runs, calls } = await runMinder({
+        hosts: networkWithHome(16),
         table: [netmapService],
         options: { netmap: true },
         processes: [{ filename: NETMAP_SCRIPT, args: ['--interval', 500], threads: 1, pid: 40, temporary: false }],
@@ -367,6 +468,10 @@ test('--netmap starts no second map beside one run by hand with other args', asy
 
     assert.deepEqual(
         runs.filter(([script]) => script === NETMAP_SCRIPT),
+        [],
+    );
+    assert.deepEqual(
+        calls.filter(([name]) => name === 'kill'),
         [],
     );
 });

@@ -118,6 +118,14 @@ test('the crawler, the looter and one phishing thread fit the smallest darknet s
     assert.ok(total <= unblocked, `${total} GB needed, ${unblocked} GB unblocked`);
 });
 
+test("NETMAP_HOME_RAM is minder's, the map's and the refresher's measured RAM together", async () => {
+    const { NETMAP_HOME_RAM, NETMAP_SCRIPT, REFRESHER_SCRIPT } = await import(join(repoDir, 'data', 'settings.js'));
+    const total = measured['minder.js'] + measured[NETMAP_SCRIPT] + measured[REFRESHER_SCRIPT];
+
+    // Rounded to hundredths of a GB: the sum carries float error.
+    assert.equal(NETMAP_HOME_RAM, Math.round(total * 100) / 100);
+});
+
 // The calculator resolves imports itself, and differently from the game's
 // module loader: it fails on `export { name } from '../x.js'`, which the
 // loader accepts, and the game then refuses to run the script.

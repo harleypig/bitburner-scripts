@@ -48,6 +48,13 @@ export const NETMAP_REFRESH_MS = 3000;
 /** Least time between two launches of the network map, should it exit. */
 export const NETMAP_RETRY_MS = 30000;
 
+/**
+ * GB of RAM home must have before minder.js opens the network map: minder.js,
+ * the map and the refresher together, so the map never keeps the refresher
+ * out. script-ram.test.mjs fails when it is not their measured sum.
+ */
+export const NETMAP_HOME_RAM = 10.3;
+
 // What a script listed here does when it starts while another copy of it
 // runs on the same server, with any arguments. When the running copy is an
 // older version, or its version was never recorded, the new copy replaces
@@ -65,7 +72,7 @@ export const NETMAP_RETRY_MS = 30000;
 /** @type {Record<string, { policy: 'reject' | 'replace', version: number }>} */
 export const INSTANCE_POLICY = {
     // Running it again is how its options are changed.
-    'minder.js': { policy: 'replace', version: 1 },
+    'minder.js': { policy: 'replace', version: 2 },
     // Running it again is how its options are changed; one window is enough.
     'bin/netmap.js': { policy: 'replace', version: 1 },
     // A second walk at the same time writes the same snapshot twice. It

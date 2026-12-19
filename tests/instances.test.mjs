@@ -139,7 +139,12 @@ for (const [script, { policy, version }] of Object.entries(INSTANCE_POLICY)) {
             assert.deepEqual(run.killed, canKill ? [OTHER_PID] : []);
 
             if (canKill) {
-                assert.match(run.terminal, /replaced the copy that was running \(pid 1; version 0, older than/);
+                assert.ok(
+                    run.terminal.includes(
+                        `replaced the copy that was running (pid 1; version ${recorded ?? 0}, older than ${version})`,
+                    ),
+                    run.terminal,
+                );
                 assert.equal(run.versions[script], version, 'it records its own version');
             }
         });

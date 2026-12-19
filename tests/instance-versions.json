@@ -1,5 +1,5 @@
 {
-    "minder.js": { "version": 1, "hash": "7300c7182383b25e" },
+    "minder.js": { "version": 2, "hash": "5fb14c34e14417e0" },
     "bin/netmap.js": { "version": 1, "hash": "c074b93f6c4ab71b" },
     "bin/refresh-network.js": { "version": 1, "hash": "42013392f600c81f" },
     "workers/auto-backdoor.js": { "version": 1, "hash": "027e157513030858" }

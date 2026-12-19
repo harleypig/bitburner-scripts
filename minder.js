@@ -11,6 +11,7 @@ import {
     MINDER_INTERVAL_MS,
     MINDER_LAUNCHES_DARKNET,
     MINDER_SHOWS_NETMAP,
+    NETMAP_HOME_RAM,
     NETMAP_REFRESH_MS,
     NETMAP_RETRY_MS,
     NETMAP_SCRIPT,
@@ -36,7 +37,8 @@ const argsSchema = [
     // minder.js.config.txt keeps it off for every run.
     ['darknet', MINDER_LAUNCHES_DARKNET],
     // Keep bin/netmap.js open and refresh the snapshot it draws every 3
-    // seconds; --no-netmap does neither.
+    // seconds; --no-netmap does neither. The map waits until home has the
+    // RAM for it beside minder.js and the refresher.
     ['netmap', MINDER_SHOWS_NETMAP],
 ];
 
@@ -76,11 +78,42 @@ export function darknetReachable(ns) {
     return ns.fileExists(ns.enums.ProgramName.darkscape, 'home');
 }
 
+// Each run of minder.js that has said the map is waiting, by its ns. The game
+// loads a script's module once for every copy it runs, so a plain flag would
+// be shared between copies.
+const toldMapWaits = new WeakSet();
+
+//----------------------------------------------------------------------------
+/**
+ * Whether home, by the snapshot, has the RAM to keep the map open beside
+ * minder.js and the refresher. Says once per run, on the terminal too, why
+ * the map is waiting.
+ * @param {NS} ns
+ */
+export function netmapFits(ns) {
+    const home = readSnapshot(ns)?.servers.find((server) => server.hostname === 'home');
+
+    if (home === undefined) return false;
+
+    if (home.maxRam >= NETMAP_HOME_RAM) return true;
+
+    if (!toldMapWaits.has(ns)) {
+        log(
+            ns,
+            `INFO: The network map opens once home has ${NETMAP_HOME_RAM} GB of RAM; it has ${home.maxRam} GB.`,
+            true,
+        );
+        toldMapWaits.add(ns);
+    }
+
+    return false;
+}
+
 /** @type {Service[]} */
 export const services = [
     { script: AUTO_BACKDOOR_SCRIPT, args: [], intervalMs: BACKDOOR_RETRY_MS, shouldRun: backdoorWanted },
     { script: CRAWLER_SCRIPT, args: [], intervalMs: DARKNET_RETRY_MS, shouldRun: darknetReachable },
-    { script: NETMAP_SCRIPT, args: [], intervalMs: NETMAP_RETRY_MS, shouldRun: () => true },
+    { script: NETMAP_SCRIPT, args: [], intervalMs: NETMAP_RETRY_MS, shouldRun: netmapFits },
 ];
 
 export function autocomplete(data) {
