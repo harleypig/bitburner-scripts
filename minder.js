@@ -26,9 +26,9 @@ import {
 /** @type {[string, string | number | boolean | string[]][]} */
 const argsSchema = [
     ['interval', MINDER_INTERVAL_MS], // Milliseconds between loops
-    // Launch darknet-crawler.js once DarkscapeNavigator.exe is on home. A
-    // boolean flag cannot be switched off from the command line; set
-    // "darknet": false in minder.js.config.txt to keep the crawler off.
+    // Launch darknet-crawler.js once DarkscapeNavigator.exe is on home.
+    // --no-darknet keeps the crawler off for one run; "darknet": false in
+    // minder.js.config.txt keeps it off for every run.
     ['darknet', MINDER_LAUNCHES_DARKNET],
 ];
 
