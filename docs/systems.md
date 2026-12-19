@@ -184,9 +184,12 @@ them depend on the game's markup and break when it changes.
   Singularity. By default `minder.js` keeps `bin/netmap.js` running, and
   runs `bin/refresh-network.js` to refresh the snapshot the map draws once
   3 seconds have passed since the last refresh; `--no-netmap` does
-  neither. Together the three need more than a starting 8 GB home, so
-  there the refresher cannot launch while the map is open, and `minder.js`
-  warns and works from the snapshot it has.
+  neither. It opens the map only once home's RAM, by the snapshot, reaches
+  `NETMAP_HOME_RAM` in `data/settings.js`, which is what the three need
+  together; below that it says once that the map is waiting, and still
+  refreshes. A map started by hand on a smaller home keeps the refresher
+  from launching, and `minder.js` then warns and works from the snapshot
+  it has.
 - **`casino.js`**: plays blackjack at the Iker Molina Casino by clicking the
   game's buttons, saving the game first and reloading the page without
   saving when it loses too much. It travels to Aevum with
