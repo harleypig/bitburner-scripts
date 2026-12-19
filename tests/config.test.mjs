@@ -35,31 +35,45 @@ const SCHEMA = [
 /**
  * Parses args as the game's ns.flags does: an unknown option or a missing
  * value throws, a boolean takes no value, a number is Number() of its value.
+ * As in the `arg` library, `--name=value` gives a value inline, `-ab` is
+ * `-a -b`, and everything after `--` is positional.
  */
 function flags(schema, args) {
     const options = Object.fromEntries(schema);
     const rest = [];
 
     for (let i = 0; i < args.length; i++) {
+        if (args[i] === '--') {
+            rest.push(...args.slice(i + 1));
+            break;
+        }
+
         if (typeof args[i] !== 'string' || !args[i].startsWith('-')) {
             rest.push(args[i]);
             continue;
         }
 
-        const name = args[i].replace(/^--?/, '');
+        const given = args[i].startsWith('--') ? [args[i]] : [...args[i].slice(1)].map((letter) => `-${letter}`);
 
-        if (!(name in options)) throw new Error(`unknown or unexpected option: ${args[i]}`);
+        for (const option of given) {
+            const [written, inline] = option.split(/=(.*)/, 2);
+            const name = written.replace(/^--?/, '');
 
-        const fallback = options[name];
+            if (!(name in options)) throw new Error(`unknown or unexpected option: ${written}`);
 
-        if (typeof fallback === 'boolean') {
-            options[name] = true;
-            continue;
+            const fallback = options[name];
+
+            if (typeof fallback === 'boolean') {
+                options[name] = true;
+                continue;
+            }
+
+            if (inline === undefined && i + 1 >= args.length) throw new Error(`option requires argument: ${written}`);
+
+            const value = inline ?? args[++i];
+
+            options[name] = typeof fallback === 'number' ? Number(value) : String(value);
         }
-
-        if (i + 1 >= args.length) throw new Error(`option requires argument: ${args[i]}`);
-
-        options[name] = typeof fallback === 'number' ? Number(args[++i]) : String(args[++i]);
     }
 
     return { ...options, _: rest };
@@ -178,9 +192,100 @@ test('--help lists each option with its default, any config override, and its de
         '  --interval  5000                                      Milliseconds between loops',
         '  --name      "joe" (bin/example.js.config.txt: "sue")  Described above over two lines',
         '  --quiet     false',
-        'A true/false option takes no value: naming it sets it to true.',
+        'A true/false option takes no value: naming it sets it to true, and --no-<name> sets it to false.',
         'Defaults can be overridden in bin/example.js.config.txt, as JSON: { "name": value, ... }.',
     ]);
+});
+
+// True/false options: one on by default, one off, one whose own name starts
+// with no-, and two one-letter ones. Only `--no-<name>` is new syntax; the
+// rest of the command line is parsed as before.
+/** @type {[string, string | number | boolean][]} */
+const SWITCHES = [
+    ['interval', 5000],
+    ['darknet', true],
+    ['quiet', false],
+    ['no-spread', false],
+    ['v', false],
+    ['w', false],
+];
+
+const SWITCH_DEFAULTS = { interval: 5000, darknet: true, quiet: false, 'no-spread': false, v: false, w: false };
+
+/** The options returned for `args`, with the config file holding `config`. */
+function switched(args, config) {
+    const files = config === undefined ? {} : { [CONFIG_FILE]: JSON.stringify(config) };
+
+    return getConfiguration(fakeNs(args, files).ns, SWITCHES);
+}
+
+test('--no-<name> turns off a true/false option that is on by default, and only the real option is reported', () => {
+    const { ns, printed } = fakeNs(['--no-darknet']);
+
+    assert.deepEqual(getConfiguration(ns, SWITCHES), { ...SWITCH_DEFAULTS, darknet: false, _: [] });
+    assert.deepEqual(printed, ['INFO: Options changed from their defaults: --darknet false.']);
+});
+
+test('--no-<name> overrides a config file true', () => {
+    const { ns, printed } = fakeNs(['--no-quiet'], { [CONFIG_FILE]: '{ "quiet": true }' });
+
+    assert.deepEqual(getConfiguration(ns, SWITCHES), { ...SWITCH_DEFAULTS, _: [] });
+    assert.deepEqual(printed, []);
+});
+
+test('an option named no-<name> keeps its meaning, and --no-no-<name> turns it off', () => {
+    assert.deepEqual(switched(['--no-spread']), { ...SWITCH_DEFAULTS, 'no-spread': true, _: [] });
+    assert.deepEqual(switched(['--no-no-spread'], { 'no-spread': true }), { ...SWITCH_DEFAULTS, _: [] });
+});
+
+test('where both <name> and no-<name> are options, --no-<name> names the real one', () => {
+    const { ns } = fakeNs(['--spread', '--no-spread']);
+
+    assert.deepEqual(
+        getConfiguration(ns, [
+            ['spread', true],
+            ['no-spread', false],
+        ]),
+        { spread: true, 'no-spread': true, _: [] },
+    );
+});
+
+test('of --<name> and --no-<name>, the one given last wins', () => {
+    assert.equal(switched(['--darknet', '--no-darknet']).darknet, false);
+    assert.equal(switched(['--no-darknet', '--darknet']).darknet, true);
+    assert.equal(switched(['--quiet', '--no-quiet']).quiet, false);
+    assert.equal(switched(['--no-quiet', '--quiet'], { quiet: true }).quiet, true);
+});
+
+test('which was given last is read as ns.flags reads it: --name=value, -ab, and nothing after --', () => {
+    assert.equal(switched(['--no-v', '-wv']).v, true);
+    assert.equal(switched(['-v', '--no-v']).v, false);
+    assert.equal(switched(['--darknet', '--no-darknet=yes']).darknet, false);
+    assert.deepEqual(switched(['--no-darknet', '--', '--darknet']), {
+        ...SWITCH_DEFAULTS,
+        darknet: false,
+        _: ['--darknet'],
+    });
+});
+
+test('--no-<name> for no true/false option is refused with the help text', () => {
+    for (const unknown of ['--no-bogus', '--no-interval']) {
+        const { ns, terminal } = fakeNs([unknown]);
+
+        assert.equal(getConfiguration(ns, SWITCHES), null);
+        assert.equal(terminal.length, 1);
+        assert.match(
+            terminal[0],
+            new RegExp(`^ERROR: unknown or unexpected option: ${unknown}\\nbin/example\\.js options`),
+        );
+    }
+});
+
+test('a config file may not hold a no-<name> key', () => {
+    const { ns, terminal } = fakeNs([], { [CONFIG_FILE]: '{ "no-darknet": true }' });
+
+    assert.equal(getConfiguration(ns, SWITCHES), null);
+    assert.match(terminal[0], /"no-darknet" is not an option/);
 });
 
 function readFile(path) {

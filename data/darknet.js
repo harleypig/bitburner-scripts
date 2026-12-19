@@ -13,7 +13,7 @@
  * a running script keeps the code it started with when its file is
  * overwritten.
  */
-export const CRAWLER_VERSION = 10;
+export const CRAWLER_VERSION = 11;
 
 /**
  * Under Temp/, so cleanup.js deletes it, cracked passwords included; the
