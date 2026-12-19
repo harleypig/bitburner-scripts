@@ -20,7 +20,7 @@ import { scriptFiles } from './lib/scripts.mjs';
 const RAM_BUDGET = {
     'minder.js': 3.85,
     'bin/darknet-crawler.js': 6,
-    'bin/netmap.js': 2.35,
+    'bin/netmap.js': 2.65,
     'bin/refresh-network.js': 4.1,
     'workers/auto-backdoor.js': 2.4,
     'workers/darknet-loot.js': 4.05,

@@ -1,6 +1,6 @@
 {
-    "minder.js": { "version": 2, "hash": "5fb14c34e14417e0" },
-    "bin/netmap.js": { "version": 1, "hash": "c074b93f6c4ab71b" },
-    "bin/refresh-network.js": { "version": 1, "hash": "42013392f600c81f" },
-    "workers/auto-backdoor.js": { "version": 1, "hash": "027e157513030858" }
+    "minder.js": { "version": 3, "hash": "82b57f7b3cdef786" },
+    "bin/netmap.js": { "version": 2, "hash": "1b01ba710f3b0714" },
+    "bin/refresh-network.js": { "version": 2, "hash": "1a5e01a18426e7cf" },
+    "workers/auto-backdoor.js": { "version": 2, "hash": "08aefe04927ffa56" }
 }

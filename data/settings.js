@@ -12,7 +12,7 @@ export const SNAPSHOT_FILE = 'Temp/network-snapshot.txt';
 export const REFRESH_REQUEST_FILE = 'Temp/network-refresh-request.txt';
 
 /** Bumped when the record shape changes; another version reads as missing. */
-export const SNAPSHOT_VERSION = 1;
+export const SNAPSHOT_VERSION = 2;
 
 // minder.js
 
@@ -36,16 +36,22 @@ export const DARKNET_RETRY_MS = 30000;
 /** How often minder.js checks whether the refresher has finished. */
 export const REFRESH_POLL_MS = 100;
 
-/** --netmap: keep the network map open and its snapshot current. */
+/**
+ * --netmap: open the network map once per run, and keep its snapshot current
+ * until every server is rooted and backdoored.
+ */
 export const MINDER_SHOWS_NETMAP = true;
 
-/** The network map minder.js keeps running under --netmap. */
+/** The network map minder.js opens under --netmap. */
 export const NETMAP_SCRIPT = 'bin/netmap.js';
 
-/** Under --netmap, the least time from one refresh's end to the next. */
+/**
+ * Under --netmap, the least time from one refresh's end to the next, until a
+ * refresh finds every server rooted and backdoored.
+ */
 export const NETMAP_REFRESH_MS = 3000;
 
-/** Least time between two launches of the network map, should it exit. */
+/** Least time between two tries to open the network map, until one opens it. */
 export const NETMAP_RETRY_MS = 30000;
 
 /**
@@ -53,7 +59,7 @@ export const NETMAP_RETRY_MS = 30000;
  * the map and the refresher together, so the map never keeps the refresher
  * out. script-ram.test.mjs fails when it is not their measured sum.
  */
-export const NETMAP_HOME_RAM = 10.3;
+export const NETMAP_HOME_RAM = 10.6;
 
 // What a script listed here does when it starts while another copy of it
 // runs on the same server, with any arguments. When the running copy is an
@@ -72,15 +78,16 @@ export const NETMAP_HOME_RAM = 10.3;
 /** @type {Record<string, { policy: 'reject' | 'replace', version: number }>} */
 export const INSTANCE_POLICY = {
     // Running it again is how its options are changed.
-    'minder.js': { policy: 'replace', version: 2 },
-    // Running it again is how its options are changed; one window is enough.
-    'bin/netmap.js': { policy: 'replace', version: 1 },
+    'minder.js': { policy: 'replace', version: 3 },
+    // One window is enough: run by hand beside an open map, it leaves that
+    // one open and exits. Closing its window stops it.
+    'bin/netmap.js': { policy: 'reject', version: 2 },
     // A second walk at the same time writes the same snapshot twice. It
     // passes no ns.kill (RAM: it must fit beside minder.js on an 8 GB home),
     // so it exits even beside an older copy; it runs for moments.
-    'bin/refresh-network.js': { policy: 'reject', version: 1 },
+    'bin/refresh-network.js': { policy: 'reject', version: 2 },
     // It types into the Terminal; a second copy would type over the first.
-    'workers/auto-backdoor.js': { policy: 'reject', version: 1 },
+    'workers/auto-backdoor.js': { policy: 'reject', version: 2 },
     // Not here: bin/darknet-crawler.js keeps a copy on home of its own
     // version or newer and replaces an older one, by CRAWLER_VERSION; its
     // rule is at the top of its main.

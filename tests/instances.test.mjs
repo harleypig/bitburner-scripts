@@ -160,8 +160,8 @@ for (const [script, { policy, version }] of Object.entries(INSTANCE_POLICY)) {
     });
 }
 
-test('netmap closes the window of the copy it replaced', async () => {
-    const { closed } = await startBeside('bin/netmap.js', INSTANCE_POLICY['bin/netmap.js'].version);
+test('netmap closes the window of the older copy it replaced', async () => {
+    const { closed } = await startBeside('bin/netmap.js', INSTANCE_POLICY['bin/netmap.js'].version - 1);
 
     assert.deepEqual(closed, [OTHER_PID]);
 });

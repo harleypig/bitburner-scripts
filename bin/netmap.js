@@ -1,6 +1,7 @@
 // Draws the network tree from the snapshot in its own log window and redraws
 // it on an interval. Clicking a name types its connect route into the
-// Terminal; a [backdoor] link types the route and `backdoor`.
+// Terminal; a [backdoor] link types the route and `backdoor`. It only reads
+// the snapshot, so opening it starts no scan. Closing its window stops it.
 import {
     BACKDOOR_COLOUR,
     LEVEL_COLOUR,
@@ -213,6 +214,11 @@ export async function main(ns) {
     ns.ui.resizeTail(NETMAP_WIDTH, NETMAP_HEIGHT);
     ns.ui.moveTail(Math.max(0, screenWidth - NETMAP_WIDTH - NETMAP_RIGHT_GAP), NETMAP_TOP);
 
+    // The game draws the window only after this script next waits, and
+    // reports it closed until then (tailProperties is null until the window
+    // is on the page), so the map stops only once it has seen it open.
+    let windowSeen = false;
+
     while (true) {
         const snapshot = readSnapshot(ns);
 
@@ -224,9 +230,21 @@ export async function main(ns) {
             const ageSeconds = Math.round((Date.now() - snapshot.takenAt) / 1000);
 
             ns.print(`Snapshot taken ${ageSeconds}s ago; ${snapshot.openers.length} port openers owned.`);
+
+            if (snapshot.completed) {
+                ns.print(
+                    'Completed: every server is rooted and backdoored. minder.js rescans only at its start, or when asked.',
+                );
+            }
+
             draw(ns, networkRows(snapshot, ns.getHackingLevel()));
         }
 
         await ns.sleep(Number(options.interval));
+
+        const windowOpen = Boolean(ns.getRunningScript()?.tailProperties);
+
+        if (windowOpen) windowSeen = true;
+        else if (windowSeen) return;
     }
 }

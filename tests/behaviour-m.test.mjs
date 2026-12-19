@@ -9,9 +9,12 @@ import { test } from 'node:test';
 import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const { draw, networkRows, rootStatus } = await import(join(repoDir, 'bin', 'netmap.js'));
+const netmap = await import(join(repoDir, 'bin', 'netmap.js'));
+const { draw, networkRows, rootStatus } = netmap;
 const autoBackdoor = await import(join(repoDir, 'workers', 'auto-backdoor.js'));
-const { REFRESH_REQUEST_FILE, SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
+const { INSTANCE_POLICY, INSTANCE_VERSIONS_FILE, REFRESH_REQUEST_FILE, SNAPSHOT_FILE, SNAPSHOT_VERSION } = await import(
+    join(repoDir, 'data', 'settings.js')
+);
 const { terminalState, typeCommand } = await import(join(repoDir, 'lib', 'terminal.js'));
 
 /**
@@ -36,7 +39,7 @@ function record(fields) {
 /** home ─ n00dles ─ CSEC, home ─ foodnstuff, home ─ pserv-0. */
 function snapshot() {
     return {
-        version: 1,
+        version: SNAPSHOT_VERSION,
         takenAt: 0,
         openers: ['BruteSSH.exe'],
         servers: [
@@ -285,7 +288,7 @@ function orderingSnapshot() {
     add('cc-zulu', 'p-tie');
     add('cc-alpha', 'p-tie');
 
-    return { version: 1, takenAt: 0, openers: [], servers };
+    return { version: SNAPSHOT_VERSION, takenAt: 0, openers: [], servers };
 }
 
 test('siblings are sorted as scan.js sorts them', () => {
@@ -421,4 +424,144 @@ test('auto-backdoor does nothing without a snapshot or a target', async (t) => {
     assert.deepEqual(typed, []);
     assert.match(none.printed[0], /no network snapshot/);
     assert.match(lowLevel.printed[0], /No server is ready/);
+});
+
+const stopMap = new Error('stop the map loop');
+
+/**
+ * Runs netmap.js's main until it returns, or until `loops` sleeps.
+ * @param {import('node:test').TestContext} t
+ * @param {object} opts
+ * @param {object | null} [opts.snap] the snapshot on file; null for none
+ * @param {boolean[]} [opts.window] whether its window shows, at each check
+ *   after a sleep; past the end, as the last one
+ * @param {number} [opts.loops]
+ * @param {ProcessInfo[]} [opts.processes] running on home besides it
+ */
+async function runNetmap(t, { snap = snapshot(), window = [true], loops = 5, processes = [] } = {}) {
+    const files = {
+        [INSTANCE_VERSIONS_FILE]: JSON.stringify({ 'bin/netmap.js': INSTANCE_POLICY['bin/netmap.js'].version }),
+    };
+
+    if (snap !== null) files[SNAPSHOT_FILE] = JSON.stringify(snap);
+
+    const self = { filename: 'bin/netmap.js', args: [], threads: 1, pid: 1, temporary: false };
+    const printed = [];
+    const terminal = [];
+    const calls = [];
+    let sleeps = 0;
+    let checks = 0;
+
+    globalThis.React = { createElement: (type, props, ...children) => ({ type, props, children }) };
+    t.after(() => {
+        delete globalThis.React;
+    });
+
+    // No scan, getServer or run: the map must start no scan.
+    const ns = {
+        args: [],
+        pid: 1,
+        getScriptName: () => 'bin/netmap.js',
+        flags: (schema) => ({ ...Object.fromEntries(schema), _: [] }),
+        read: (file) => files[file] ?? '',
+        write: (file, data) => {
+            files[file] = data;
+        },
+        ps: () => [...processes, self],
+        kill: (pid) => {
+            calls.push(['kill', pid]);
+            return true;
+        },
+        disableLog: () => {},
+        clearLog: () => printed.splice(0),
+        print: (msg) => printed.push(msg),
+        printRaw: () => {},
+        tprint: (msg) => terminal.push(msg),
+        getHackingLevel: () => 20,
+        getRunningScript: () => {
+            const shown = window[Math.min(checks, window.length - 1)];
+            checks++;
+            return { ...self, tailProperties: shown ? { x: 0, y: 0, width: 1, height: 1, minimized: false } : null };
+        },
+        ui: {
+            openTail: () => calls.push(['openTail']),
+            closeTail: (pid) => calls.push(['closeTail', pid]),
+            setTailTitle: () => {},
+            windowSize: () => [1920, 1080],
+            resizeTail: () => {},
+            moveTail: () => {},
+        },
+        sleep: async () => {
+            sleeps++;
+            if (sleeps === loops) throw stopMap;
+        },
+    };
+
+    let returned = false;
+
+    try {
+        await netmap.main(ns);
+        returned = true;
+    } catch (error) {
+        if (error !== stopMap) throw error;
+    }
+
+    return { returned, sleeps, checks, printed, terminal, calls, files };
+}
+
+test('the map stops once its window, seen open, is closed', async (t) => {
+    const { returned, sleeps } = await runNetmap(t, { window: [true, true, false], loops: 10 });
+
+    assert.equal(returned, true);
+    assert.equal(sleeps, 3);
+});
+
+test('the map does not stop before its window has first been seen open', async (t) => {
+    const late = await runNetmap(t, { window: [false, false, true, false], loops: 10 });
+
+    assert.equal(late.returned, true, 'closed once it had shown');
+    assert.equal(late.sleeps, 4);
+
+    const never = await runNetmap(t, { window: [false], loops: 6 });
+
+    assert.equal(never.returned, false, 'never shown, so never taken as closed');
+});
+
+test('the map keeps running while its window stays open', async (t) => {
+    const { returned, checks } = await runNetmap(t, { window: [true], loops: 6 });
+
+    assert.equal(returned, false);
+    assert.equal(checks, 5);
+});
+
+test('a map started beside an open map of its version exits, and the open one keeps running', async (t) => {
+    const open = { filename: 'bin/netmap.js', args: [], threads: 1, pid: 40, temporary: false };
+    const { returned, calls, terminal } = await runNetmap(t, { processes: [open] });
+
+    assert.equal(returned, true);
+    assert.deepEqual(calls, [], 'killed nothing, and opened no window');
+    assert.match(terminal.join('\n'), /already runs here \(pid 40\), so this copy exits/);
+});
+
+test('opening the map loads the snapshot on file and asks for no scan', async (t) => {
+    const { printed, files } = await runNetmap(t, { loops: 1 });
+
+    assert.match(printed[0], /^Snapshot taken \d+s ago; 1 port openers owned\.$/);
+    assert.equal(files[REFRESH_REQUEST_FILE], undefined, 'no refresh request');
+});
+
+test('the map says when the network is completed, and only then', async (t) => {
+    const completedLine = (printed) => printed.filter((line) => line.startsWith('Completed:'));
+
+    const done = await runNetmap(t, { snap: { ...snapshot(), completed: true }, loops: 1 });
+
+    assert.deepEqual(completedLine(done.printed), [
+        'Completed: every server is rooted and backdoored. minder.js rescans only at its start, or when asked.',
+    ]);
+
+    for (const snap of [{ ...snapshot(), completed: false }, snapshot()]) {
+        const open = await runNetmap(t, { snap, loops: 1 });
+
+        assert.deepEqual(completedLine(open.printed), []);
+    }
 });

@@ -1,7 +1,7 @@
 // Drives lib/snapshot.js and refresh-network.js under Node against the fake
 // network: what a snapshot records, connect routes, reading a missing or
-// foreign file, refresh requests, cracking from a snapshot, and which
-// servers are backdoor targets.
+// foreign file, refresh requests, cracking from a snapshot, which servers
+// are backdoor targets, and when the network counts as completed.
 import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,9 +9,16 @@ import { test } from 'node:test';
 import { fakeNetwork } from './lib/fake-network.mjs';
 import { repoDir } from './lib/game-source.mjs';
 
-const { SNAPSHOT_FILE } = await import(join(repoDir, 'data', 'settings.js'));
-const { addRoutes, backdoorTargets, crackFromSnapshot, readSnapshot, requestRefresh, takeRefreshRequest } =
-    await import(join(repoDir, 'lib', 'snapshot.js'));
+const { SNAPSHOT_FILE, SNAPSHOT_VERSION } = await import(join(repoDir, 'data', 'settings.js'));
+const {
+    addRoutes,
+    backdoorTargets,
+    crackFromSnapshot,
+    networkCompleted,
+    readSnapshot,
+    requestRefresh,
+    takeRefreshRequest,
+} = await import(join(repoDir, 'lib', 'snapshot.js'));
 const refresher = await import(join(repoDir, 'bin', 'refresh-network.js'));
 
 /** home - CSEC - avmnite-02h, with CSEC backdoored; plus a hacknet server. */
@@ -93,9 +100,12 @@ test('a missing, unreadable or other-version file reads as no snapshot', () => {
         readSnapshot(fakeNetwork({}, [], { files: text === undefined ? {} : { [SNAPSHOT_FILE]: text } }).ns);
 
     assert.equal(read(undefined), null);
-    assert.equal(read('{"version": 1, "servers": ['), null);
-    assert.equal(read('{"version": 0, "servers": []}'), null);
-    assert.deepEqual(read('{"version": 1, "servers": []}'), { version: 1, servers: [] });
+    assert.equal(read(`{"version": ${SNAPSHOT_VERSION}, "servers": [`), null);
+    assert.equal(read(`{"version": ${SNAPSHOT_VERSION - 1}, "servers": []}`), null);
+    assert.deepEqual(read(`{"version": ${SNAPSHOT_VERSION}, "servers": []}`), {
+        version: SNAPSHOT_VERSION,
+        servers: [],
+    });
 });
 
 test('a refresh request is seen once', () => {
@@ -157,4 +167,53 @@ test('backdoor targets are rooted, not ours, not backdoored, within level, and n
         backdoorTargets(snapshot, 100).map((s) => s.hostname),
         ['quick', 'slow'],
     );
+});
+
+test('the network is completed only when every server not ours is rooted and backdoored', () => {
+    const server = (hostname, extra = {}) => ({
+        hostname,
+        rooted: true,
+        backdoored: true,
+        ours: false,
+        portsNeeded: 0,
+        hackLevelNeeded: 10,
+        ...extra,
+    });
+    const done = [
+        server('home', { ours: true, backdoored: false, hackLevelNeeded: 0 }),
+        server('pserv-0', { ours: true, backdoored: false }),
+        server('hacknet-server-0', { ours: true, backdoored: false }),
+        server('CSEC'),
+        // Rooted and never backdoored: backdooring it ends the BitNode.
+        server('w0r1d_d43m0n', { backdoored: false, portsNeeded: 5, hackLevelNeeded: 3000 }),
+    ];
+    const completed = (...extra) => networkCompleted({ servers: [...done, ...extra] });
+
+    assert.equal(completed(), true, 'all done; home, purchased, hacknet and the world daemon ignored');
+    assert.equal(completed(server('locked', { rooted: false, backdoored: false, portsNeeded: 5 })), false);
+    assert.equal(completed(server('open', { backdoored: false })), false, 'rooted, not backdoored');
+    assert.equal(
+        completed(server('too-hard', { backdoored: false, hackLevelNeeded: 9999 })),
+        false,
+        'not backdoorable until a higher level is still left to do',
+    );
+    assert.equal(
+        networkCompleted({ servers: done.map((s) => (s.hostname === 'w0r1d_d43m0n' ? { ...s, rooted: false } : s)) }),
+        false,
+        'the world daemon still has to be rooted',
+    );
+});
+
+test('the refresher records whether the network is completed', async () => {
+    const { snapshot } = await refresh();
+
+    assert.equal(snapshot.completed, false, 'avmnite-02h is not rooted');
+
+    const hosts = network();
+    Object.assign(hosts['avmnite-02h'], { rooted: true, backdoored: true });
+    const { ns } = fakeNetwork(hosts, ['NUKE.exe']);
+
+    await refresher.main({ ...ns, getScriptName: () => 'bin/refresh-network.js', print: () => {} });
+
+    assert.equal(readSnapshot(ns).completed, true);
 });

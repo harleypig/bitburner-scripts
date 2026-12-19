@@ -13,9 +13,16 @@ import { repoDir } from './lib/game-source.mjs';
 
 const { backdoorWanted, launchDueServices, main, netmapFits, services } = await import(join(repoDir, 'minder.js'));
 const refresher = await import(join(repoDir, 'bin', 'refresh-network.js'));
-const { NETMAP_REFRESH_MS, NETMAP_SCRIPT, REFRESH_REQUEST_FILE, REFRESHER_SCRIPT, SNAPSHOT_FILE } = await import(
-    join(repoDir, 'data', 'settings.js')
-);
+const {
+    NETMAP_HOME_RAM,
+    NETMAP_REFRESH_MS,
+    NETMAP_RETRY_MS,
+    NETMAP_SCRIPT,
+    REFRESH_REQUEST_FILE,
+    REFRESHER_SCRIPT,
+    SNAPSHOT_FILE,
+    SNAPSHOT_VERSION,
+} = await import(join(repoDir, 'data', 'settings.js'));
 
 // What the game charges each script minder runs, measured by its calculator.
 const RAM = Object.fromEntries(
@@ -263,7 +270,7 @@ test('startup refreshes, roots what the snapshot allows, records it, and sleeps 
 });
 
 test('startup refreshes even when a snapshot is already on file', async () => {
-    const stale = JSON.stringify({ version: 1, takenAt: 0, openers: [], servers: [] });
+    const stale = JSON.stringify({ version: SNAPSHOT_VERSION, takenAt: 0, openers: [], servers: [] });
     const { refreshes, hosts } = await runMinder({ files: { [SNAPSHOT_FILE]: stale } });
 
     assert.equal(refreshes, 1);
@@ -316,7 +323,7 @@ test('a refresher that cannot launch is reported, and the loop goes on', async (
 
 test('the backdoor service wants to run only when the snapshot has a target', () => {
     const snapshotWith = (servers) => ({
-        [SNAPSHOT_FILE]: JSON.stringify({ version: 1, takenAt: 0, openers: [], servers }),
+        [SNAPSHOT_FILE]: JSON.stringify({ version: SNAPSHOT_VERSION, takenAt: 0, openers: [], servers }),
     });
     const home = { hostname: 'home', parent: null, rooted: true, backdoored: false, ours: true, hackLevelNeeded: 0 };
     const ready = {
@@ -385,7 +392,7 @@ test('--netmap on an 8 GB home opens no map, says why once, and the refresher ke
     assert.deepEqual(warnings(terminal), []);
     assert.deepEqual(
         terminal.filter((line) => line.includes('network map')),
-        ['INFO: The network map opens once home has 10.3 GB of RAM; it has 8 GB.'],
+        [`INFO: The network map opens once home has ${NETMAP_HOME_RAM} GB of RAM; it has 8 GB.`],
     );
 });
 
@@ -519,4 +526,148 @@ test('a second minder replaces the running one, and the refresher it runs carrie
     );
     assert.match(terminal[0], /^INFO: minder\.js replaced the copy that was running \(pid 60; version 0/);
     assert.equal(refreshes, 1);
+});
+
+/** How long, in ms, the loops slept in all. */
+const slept = (sleeps) => sleeps.reduce((sum, ms) => sum + ms, 0);
+
+test('the map is opened once per run, and not again after it exits, even past its retry interval', async () => {
+    const processes = [];
+    const { runs, sleeps } = await runMinder({
+        hosts: networkWithHome(16),
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        processes,
+        loops: 25,
+        betweenLoops: (loop) => {
+            // The owner closes its window, which stops it.
+            if (loop === 1)
+                processes.splice(
+                    processes.findIndex((p) => p.filename === NETMAP_SCRIPT),
+                    1,
+                );
+        },
+    });
+
+    assert.ok(slept(sleeps) > 2 * NETMAP_RETRY_MS, 'the run outlasts the retry interval twice over');
+    assert.deepEqual(mapRuns(runs), [[NETMAP_SCRIPT, 1]]);
+    assert.deepEqual(processes, [], 'nothing reopened it');
+});
+
+test('a map already open when minder starts counts as its one opening, so closing it keeps it closed', async () => {
+    const processes = [{ filename: NETMAP_SCRIPT, args: [], threads: 1, pid: 40, temporary: false }];
+    const { runs, sleeps } = await runMinder({
+        hosts: networkWithHome(16),
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        processes,
+        loops: 25,
+        betweenLoops: (loop) => {
+            if (loop === 1) processes.splice(0, 1);
+        },
+    });
+
+    assert.ok(slept(sleeps) > 2 * NETMAP_RETRY_MS);
+    assert.deepEqual(mapRuns(runs), []);
+});
+
+test('regular refreshes run with the map closed while servers are left to root or backdoor', async () => {
+    const { times, snapshot } = await runMinder({
+        hosts: networkWithHome(8),
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        homeRamLimits: true,
+        loops: 4,
+    });
+
+    assert.equal(snapshot.completed, false);
+    assert.deepEqual(refreshTimes(times), [0, 3000, 6000, 9000]);
+});
+
+/** network(), with every server rooted and backdoored, and home `maxRam` GB. */
+function completedNetwork(maxRam = 16) {
+    const hosts = networkWithHome(maxRam);
+    for (const host of ['n00dles', 'iron-gym']) Object.assign(hosts[host], { rooted: true, backdoored: true });
+    return hosts;
+}
+
+test('once a refresh finds every server rooted and backdoored, regular refreshes stop', async () => {
+    const { times, sleeps, snapshot, runs } = await runMinder({
+        hosts: completedNetwork(),
+        table: [netmapService],
+        options: { netmap: true, interval: 10000 },
+        loops: 4,
+    });
+
+    assert.equal(snapshot.completed, true);
+    assert.deepEqual(refreshTimes(times), [0], 'only the refresh at start');
+    assert.deepEqual(sleeps, [10000, 10000, 10000, 10000]);
+    assert.deepEqual(mapRuns(runs), [[NETMAP_SCRIPT, 1]], 'the map still opens');
+});
+
+test('when completed, a refresh request still refreshes', async () => {
+    const { times } = await runMinder({
+        hosts: completedNetwork(),
+        options: { netmap: true, interval: 10000 },
+        loops: 4,
+        betweenLoops: (loop, files) => {
+            if (loop === 2) files[REFRESH_REQUEST_FILE] = 'refresh';
+        },
+    });
+
+    assert.deepEqual(refreshTimes(times), [0, 20000]);
+});
+
+test('a refresh that finds a new server to root clears the flag, and regular refreshes resume', async () => {
+    const hosts = completedNetwork();
+    const { times, snapshot } = await runMinder({
+        hosts,
+        options: { netmap: true, interval: 10000 },
+        loops: 5,
+        betweenLoops: (loop, files) => {
+            if (loop !== 1) return;
+            // A server that needs a port opener minder does not have.
+            hosts.home.links.push('new-server');
+            hosts['new-server'] = { links: ['home'], ports: 1, level: 1 };
+            files[REFRESH_REQUEST_FILE] = 'refresh';
+        },
+    });
+
+    assert.equal(snapshot.completed, false);
+    assert.deepEqual(refreshTimes(times), [0, 10000, 13000, 16000, 19000]);
+});
+
+test('a snapshot written as not completed, as by refresh-network.js run by hand, is refreshed on the next pass', async () => {
+    const { times } = await runMinder({
+        hosts: completedNetwork(),
+        options: { netmap: true, interval: 10000 },
+        loops: 4,
+        betweenLoops: (loop, files) => {
+            if (loop !== 1) return;
+            const written = JSON.parse(files[SNAPSHOT_FILE]);
+            files[SNAPSHOT_FILE] = JSON.stringify({ ...written, completed: false });
+        },
+    });
+
+    // The network is still completed, so that refresh writes it so again.
+    assert.deepEqual(refreshTimes(times), [0, 10000]);
+});
+
+test('rooting from the snapshot never marks it completed; only a refresh does', async () => {
+    const hosts = completedNetwork();
+    Object.assign(hosts.n00dles, { rooted: false, backdoored: false });
+    const { snapshot, times } = await runMinder({ hosts, options: { netmap: true, interval: 10000 }, loops: 2 });
+
+    assert.equal(hosts.n00dles.rooted, true, 'minder rooted it');
+    assert.equal(snapshot.completed, false, 'rooted, but not backdoored');
+    assert.deepEqual(refreshTimes(times), [0, 3000]);
+});
+
+test('--no-netmap refreshes only at start, whether or not the network is completed', async () => {
+    for (const hosts of [network(), completedNetwork()]) {
+        const { refreshes, sleeps } = await runMinder({ hosts, options: { netmap: false, interval: 10000 }, loops: 4 });
+
+        assert.equal(refreshes, 1);
+        assert.deepEqual(sleeps, [10000, 10000, 10000, 10000]);
+    }
 });

@@ -36,9 +36,9 @@ const argsSchema = [
     // --no-darknet keeps the crawler off for one run; "darknet": false in
     // minder.js.config.txt keeps it off for every run.
     ['darknet', MINDER_LAUNCHES_DARKNET],
-    // Keep bin/netmap.js open and refresh the snapshot it draws every 3
-    // seconds; --no-netmap does neither. The map waits until home has the
-    // RAM for it beside minder.js and the refresher.
+    // Open bin/netmap.js once, when home has the RAM for it beside minder.js
+    // and the refresher, and refresh the snapshot it draws every 3 seconds
+    // until every server is rooted and backdoored. --no-netmap does neither.
     ['netmap', MINDER_SHOWS_NETMAP],
 ];
 
@@ -49,6 +49,8 @@ const argsSchema = [
  * @property {(string | number | boolean)[]} args
  * @property {number} intervalMs least time between two launch attempts
  * @property {(ns: NS) => boolean} shouldRun checked only once it is due
+ * @property {boolean} [once] launched at most once per run of minder.js, and
+ *   not at all if it is already running when first due
  */
 
 //----------------------------------------------------------------------------
@@ -113,7 +115,7 @@ export function netmapFits(ns) {
 export const services = [
     { script: AUTO_BACKDOOR_SCRIPT, args: [], intervalMs: BACKDOOR_RETRY_MS, shouldRun: backdoorWanted },
     { script: CRAWLER_SCRIPT, args: [], intervalMs: DARKNET_RETRY_MS, shouldRun: darknetReachable },
-    { script: NETMAP_SCRIPT, args: [], intervalMs: NETMAP_RETRY_MS, shouldRun: netmapFits },
+    { script: NETMAP_SCRIPT, args: [], intervalMs: NETMAP_RETRY_MS, shouldRun: netmapFits, once: true },
 ];
 
 export function autocomplete(data) {
@@ -126,7 +128,8 @@ export function autocomplete(data) {
  * Launches every service in `table` that is due, not already running on
  * home with any arguments, and wants to run. A failed launch still counts as
  * an attempt, so a script that does not fit in RAM is retried once per
- * interval rather than every loop.
+ * interval rather than every loop. A `once` service, once launched or found
+ * running, is never due again: its last attempt is set to +Infinity.
  * @param {NS} ns
  * @param {Service[]} table
  * @param {Map<Service, number>} lastAttempt when each service was last tried
@@ -140,16 +143,22 @@ export function launchDueServices(ns, table, lastAttempt, now) {
 
         if (last !== undefined && now - last < service.intervalMs) continue;
 
-        if (running.has(service.script)) continue;
+        if (running.has(service.script)) {
+            if (service.once) lastAttempt.set(service, Number.POSITIVE_INFINITY);
+
+            continue;
+        }
 
         if (!service.shouldRun(ns)) continue;
 
-        lastAttempt.set(service, now);
+        const launched = ns.run(service.script, 1, ...service.args) !== 0;
 
-        if (ns.run(service.script, 1, ...service.args) === 0) {
-            log(ns, `WARNING: Could not launch ${service.script} (see this script's log for the game's reason).`, true);
-        } else {
+        lastAttempt.set(service, launched && service.once ? Number.POSITIVE_INFINITY : now);
+
+        if (launched) {
             log(ns, `INFO: Launched ${service.script} ${service.args.join(' ')}`.trimEnd());
+        } else {
+            log(ns, `WARNING: Could not launch ${service.script} (see this script's log for the game's reason).`, true);
         }
     }
 }
@@ -169,6 +178,18 @@ async function refreshSnapshot(ns) {
     while (ns.isRunning(pid)) await ns.sleep(REFRESH_POLL_MS);
 
     return true;
+}
+
+//----------------------------------------------------------------------------
+/**
+ * The least time from one refresh to the next that the clock alone makes
+ * due: none at all once the snapshot says nothing is left to root or
+ * backdoor. A request, a start or a missing snapshot still refreshes.
+ * @param {NS} ns
+ * @param {number} refreshMs what --netmap asks for
+ */
+function regularRefreshMs(ns, refreshMs) {
+    return readSnapshot(ns)?.completed ? Number.POSITIVE_INFINITY : refreshMs;
 }
 
 //----------------------------------------------------------------------------
@@ -196,13 +217,16 @@ export async function main(ns) {
     let refresherBlocked = false;
 
     // Each pass refreshes and works only when due, then sleeps until the
-    // next of the two is due. Without --netmap the refresh is never due by
-    // time, so every pass works and sleeps --interval.
+    // next of the two is due. Without --netmap, or once every server is
+    // rooted and backdoored, the refresh is never due by time, so every pass
+    // works and sleeps --interval.
     while (true) {
         // Taken first so a request made before startup is not run twice.
         const asked = takeRefreshRequest(ns);
 
-        if (asked || starting || readSnapshot(ns) === null || Date.now() - refreshedAt >= refreshMs) {
+        const due = Date.now() - refreshedAt >= regularRefreshMs(ns, refreshMs);
+
+        if (asked || starting || readSnapshot(ns) === null || due) {
             if (await refreshSnapshot(ns)) {
                 refresherBlocked = false;
             } else {
@@ -225,7 +249,9 @@ export async function main(ns) {
             workedAt = Date.now();
         }
 
-        await ns.sleep(Math.max(0, Math.min(workedAt + interval, refreshedAt + refreshMs) - Date.now()));
+        const nextRefresh = refreshedAt + regularRefreshMs(ns, refreshMs);
+
+        await ns.sleep(Math.max(0, Math.min(workedAt + interval, nextRefresh) - Date.now()));
     }
 }
 
