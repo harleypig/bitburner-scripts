@@ -181,15 +181,31 @@ them depend on the game's markup and break when it changes.
   `connect` and `backdoor` commands into the Terminal when clicked.
   `bin/netmap.js` uses `typeCommand`; `scan.js` has its own copy of the same
   trick. The player still clicks, so these save typing rather than replace
-  Singularity. By default `minder.js` keeps `bin/netmap.js` running, and
-  runs `bin/refresh-network.js` to refresh the snapshot the map draws once
-  3 seconds have passed since the last refresh; `--no-netmap` does
-  neither. It opens the map only once home's RAM, by the snapshot, reaches
-  `NETMAP_HOME_RAM` in `data/settings.js`, which is what the three need
-  together; below that it says once that the map is waiting, and still
-  refreshes. A map started by hand on a smaller home keeps the refresher
-  from launching, and `minder.js` then warns and works from the snapshot
-  it has.
+  Singularity. `bin/netmap.js` only reads the network snapshot, so opening
+  it starts no scan. Closing its window stops it; minimising the window
+  does not, and a window closed within the map's first `--interval` is
+  never seen open, so that map keeps running with no window. A second map
+  started beside an open one exits, so changing an open map's options
+  means closing it first.
+
+  By default `minder.js` opens the map once per run, when home's RAM, by
+  the snapshot, reaches `NETMAP_HOME_RAM` in `data/settings.js`: what
+  `minder.js`, the map and `bin/refresh-network.js` need together. Below
+  that it says once that the map is waiting. A map already running when
+  it is due counts as that one opening, and after the map exits
+  `minder.js` does not open it again in the same run; running
+  `bin/netmap.js` by hand opens it. While the snapshot is not completed,
+  `minder.js` also runs `bin/refresh-network.js` once 3 seconds have
+  passed since the last refresh, map open or not. The snapshot is
+  completed when every server not ours is rooted and none is left that
+  `workers/auto-backdoor.js` would backdoor at any hacking level, and the
+  map then says so. From then on `minder.js` refreshes only at its start,
+  when asked, or when the snapshot is missing, so a later change to the
+  network reaches the map only through a run of `bin/refresh-network.js`
+  or a new start of `minder.js`. `--no-netmap` opens no map and runs no
+  regular refresh. A map started by hand on a smaller home keeps the
+  refresher from launching, and `minder.js` then warns and works from the
+  snapshot it has.
 - **`casino.js`**: plays blackjack at the Iker Molina Casino by clicking the
   game's buttons, saving the game first and reloading the page without
   saving when it loses too much. It travels to Aevum with

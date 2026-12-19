@@ -201,9 +201,9 @@ two disagree.
 `README.md` is upstream's and is excluded.
 
 **typos** spell-checks our own files except `.js` scripts, which it skips
-whether ours or upstream's. Upstream's README is excluded too; its
-misspellings, and those in upstream's scripts, are left as upstream wrote
-them.
+whether ours or upstream's, and the generated JSON files in `tests/`.
+Upstream's README is excluded too; its misspellings, and those in
+upstream's scripts, are left as upstream wrote them.
 
 No secret scanner is used, by decision: this repository is only for the
 game.
